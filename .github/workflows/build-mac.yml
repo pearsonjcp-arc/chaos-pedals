@@ -1,0 +1,33 @@
+name: Build macOS plugin
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -G Xcode
+
+      - name: Build AU and VST3
+        run: |
+          cmake --build build --config Release --target ChaosPedals_AU
+          cmake --build build --config Release --target ChaosPedals_VST3
+
+      - name: Ad-hoc sign and package
+        run: |
+          cd build/ChaosPedals_artefacts/Release
+          codesign --force --deep --sign - "AU/Chaos Pedals.component"
+          codesign --force --deep --sign - "VST3/Chaos Pedals.vst3"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          ditto -c -k --keepParent "AU/Chaos Pedals.component" "$GITHUB_WORKSPACE/out/Chaos-Pedals-AU.zip"
+          ditto -c -k --keepParent "VST3/Chaos Pedals.vst3"    "$GITHUB_WORKSPACE/out/Chaos-Pedals-VST3.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chaos-Pedals-macOS
+          path: out/*.zip
