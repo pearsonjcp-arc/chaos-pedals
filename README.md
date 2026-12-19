@@ -1,56 +1,85 @@
 # Chaos Pedals
 
-A guitar pedal board plugin (Audio Unit for Logic Pro, plus VST3 and Standalone) with three pedals in series:
+A guitar pedal board plugin (Audio Unit for Logic Pro, plus VST3 and Standalone) with five pedals in a chain you can reorder:
 
-**Octaver  >  Overdrive  >  Chaos**
+**Gate, Octaver, Overdrive, Fuzz, Chaos** (default order)
 
-![Editor](docs/editor_preview.png)
+![Editor](docs/ui_fuzz_cathedral.png)
 
-Each pedal has its own ON / BYPASS footswitch. Input and Output gain sit in the header. Every knob is an automatable
-parameter in Logic. Double-click a knob to type a value.
+Each pedal has its own ON / BYPASS switch. Drag the tiles in the chain strip to change the order they run in. The order is saved
+with your Logic session. Click a tile to edit that pedal. Input and Output gain, with level meters, sit in the header.
+Every knob is an automatable parameter in Logic. Double-click a knob to type a value.
 
 ## The pedals
 
+### Gate
+A simple noise gate. **Threshold** (where it opens), **Release**, and **Range** (how far it closes, down to -80 dB).
+Put it first in the chain to quieten a high-gain pedal, or last to tidy up Chaos.
+
 ### Octaver
-Analog-style monophonic octaver (tracking low-pass, Schmitt trigger and flip-flops, like classic octave pedals).
-It is monophonic: play single notes, ideally with the neck pickup. Chords will glitch, and that can be fun.
+Analog-style monophonic octaver. Play single notes, ideally on the neck pickup.
 
 | Knob | What it does |
 | --- | --- |
 | Dry | Level of your unprocessed signal |
 | -1 Oct / -2 Oct | One / two octaves down |
 | +1 Oct | One octave up (rectifier style, fuzzy) |
+| **Fizz** | 0 = smooth, rounded analog-style sub. 100 % = ring-modulator buzz (the first version's synthy sound) |
+| **Grit** | Soft saturation on the octaves: harmonics and a little squash |
 | Tone | Low-pass on the generated octaves |
 | Track | Pitch-tracking filter. Lower it for steadier tracking on low strings, raise it for high notes |
 
+Why the first version sounded like a synth: it multiplied the signal with the divided square wave, which makes a loud perfect fifth
+sit on top of the octave. It now uses a square at half the frequency following the string's volume, like a real analog octaver.
+The fifth is about 12 dB lower by default (and 15 dB lower with Fizz at 0).
+
 ### Overdrive (Tube Screamer style)
-Models the classic gain stage: the diodes only clip the *added* signal, while your clean signal always passes underneath.
-Runs 4x oversampled to keep aliasing down.
+The diodes only clip the *added* signal; your clean signal always passes underneath. Runs 4x oversampled.
 
 | Knob | What it does |
 | --- | --- |
 | Drive / Tone / Level | The three classic controls |
-| **Pre-EQ** Low Cut | High-pass before the clipper. Higher = tighter low end |
-| **Pre-EQ** Hump | Corner of the gain stage's high-pass, i.e. where the mid hump starts (720 Hz is the classic) |
-| **Pre-EQ** Mid Gain / Mid Freq | Extra boost or cut before the clipper, at a frequency you pick |
-| **Pre-EQ** High Cut | Low-pass before the clipper. Lower = less fizz |
+| **Mix** | Blend of the dry input and the processed signal |
+| Low Cut | High-pass before the clipper. Higher = tighter low end |
+| Hump | Where the mid hump sits (720 Hz is the classic) |
+| **Hump Level** | How loud the clipped mid hump is against the clean signal underneath, -12 to +12 dB |
+| Mid Gain / Mid Freq | Extra boost or cut before the clipper, at a frequency you pick |
+| High Cut | Low-pass before the clipper. Lower = less fizz |
 
-### Chaos (inspired by Tallon Electric's Noise pedal concept)
-The experimental heart: glitch, noise, instability and destruction.
+### Fuzz
+A style menu with three fuzzes, each with Level, Tone and Distortion plus the controls of the pedal it is based on.
+These are models by ear and by research, not circuit-exact copies.
+
+| Style | Based on | Specific controls |
+| --- | --- | --- |
+| **Swollen Pickle** | Way Huge Swollen Pickle MkII (a Big Muff style fuzz) | **Crunch** (how compressed and squashed the fuzz is), **Scoop** (from flat mids to a deep mid scoop) |
+| **Cathedral** | Spline Laboratories Cathedral | **Glare** (octave-up that gates the signal more as you turn it up), **Blend** (dry in), and a 3-way **Voice**: Upper Mid fuzz, Glare OD, Lower Mid fuzz. Tone acts as its Shape control |
+| **HM-2** | Boss HM-2 "Swedish chainsaw" | **Low** and **High** (about +/-20 dB at 120 Hz and 2.6 kHz, its Color Mix controls), and a **Custom** switch like the HM-2W (more gain, more fundamental kept, fuller lows and defined highs). The Tone knob is hidden because Low and High are its tone |
+
+Output levels are matched across the styles, so switching between them stays in the same loudness range.
+
+### Chaos (inspired by Tallon Electric's The Noise)
+The first version was a noise and glitch box, which sounded like white noise and not like The Noise. The Noise is actually a destructive
+up-octave pitch shifter, so Chaos is now built around one.
 
 | Knob | What it does |
 | --- | --- |
-| Intensity | Master amount of destruction. Noon = knobs act at face value. Past noon everything is pushed harder and a saturator joins in |
-| Chaos | How unpredictable it gets: modulation depth, variety of glitch types, pitch drift, dropouts |
-| Stability | High = slow, regular, smooth. Low = fast, jumpy, erratic (events arrive randomly instead of on a steady pulse) |
+| **+1 OCT / +2 OCT** | Latching switches that shift your signal up one or two octaves. +2 wins if both are on. Automate them in Logic to play it like the real pedal's footswitches |
+| **Rise** | How long the shift takes to glide in (and back out), from instant to a slow swell of 1.5 s |
+| **Panic** | Adds a second voice detuned up to a tritone, so it beats and turns dissonant |
+| **Chaos** | Random pitch wandering of up to about 3 semitones, plus random modulation of the other effects |
+| **Speed** | All-pass feedback and amplitude modulation. Past noon it turns into ring-mod style roughness |
+| Intensity | Master amount of destruction. Noon = knobs at face value, past noon everything is pushed harder |
+| Stability | High = slow and regular, low = fast and erratic (glitch timing and pitch movement) |
 | Crush | Bit depth and sample-rate reduction |
-| Glitch | How often random stutters happen: repeats, reverse, half speed, double speed, tiny buzzy loops |
-| Noise | Generated hiss and crackle |
+| Glitch | Random stutters, repeats, reverse and half or double speed loops |
+| Noise | Static that follows your playing: it is silent when you are silent, coloured and crackly rather than white hiss |
 | Mix | Dry / wet |
 
-The randomness comes from logistic-map chaos generators, which drive the crush amount, the noise colour and level,
-pitch instability (wow and flutter style) and occasional signal dropouts.
-With Intensity, Chaos, Crush, Glitch and Noise all at 0 it is transparent.
+Panic, Chaos and Speed are my reading of the reference pedal, based on reviews. Tell me what feels wrong and I'll adjust.
+The pitch shifter works best on single notes (it tracks the note's period). With chords it falls back to a rougher shift.
+When a shift is engaged it adds about 16 ms of delay, which is part of its sound. With +1 / +2 off, Chaos is exactly transparent
+when its knobs are at zero.
 
 ## Building on macOS
 
@@ -87,7 +116,20 @@ For VST3 or the Standalone app, use `--target ChaosPedals_VST3` or `--target Cha
    codesign --force --sign - "$HOME/Library/Audio/Plug-Ins/Components/Chaos Pedals.component"
    ```
 
-Latency is 4 samples (from the oversampling), reported to Logic so it compensates automatically.
+Reported latency is a few samples (from the oversampling), so Logic compensates automatically.
+
+## Building without Xcode (GitHub Actions)
+
+`.github/workflows/build-mac.yml` builds the AU and VST3 on a GitHub-hosted Mac. Push this folder to a GitHub repository,
+open the **Actions** tab, run **Build macOS plugin**, and download the `Chaos-Pedals-macOS` artifact when it finishes.
+Unzip `Chaos-Pedals-AU.zip`, then in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine "Chaos Pedals.component"
+cp -R "Chaos Pedals.component" ~/Library/Audio/Plug-Ins/Components/
+```
+
+Then restart Logic. The build is ad-hoc signed, not notarised, which is fine for testing on your own Mac.
 
 ## Tests
 
@@ -95,33 +137,33 @@ The DSP is plain C++ with no JUCE dependency (`Source/dsp/`), so it can be teste
 
 ```bash
 cmake -B build -DCHAOS_BUILD_TESTS=ON
-cmake --build build --target dsp_test processor_test
-./build/dsp_test
-./build/processor_test
+cmake --build build --target dsp_test fuzz_gate_test chaos_test processor_test editor_snapshot
+./build/dsp_test && ./build/fuzz_gate_test && ./build/chaos_test && ./build/processor_test
 ```
 
-`dsp_test` checks, for example, that the octaver produces the right pitches, that more Drive gives more distortion,
-that the Hump control tightens the low end, and that Chaos stays finite and bounded at extreme settings.
-`processor_test` loads the real plugin and runs it across channel layouts, block sizes and sample rates.
+`processor_test` loads the real plugin and runs every pedal across channel layouts, block sizes, sample rates and random pedal orders.
+`editor_snapshot` renders the UI of every pedal to PNG files in `docs/`.
 
 ## Project layout
 
 ```
 Source/dsp/Octaver.h        octaver
 Source/dsp/Tubescreamer.h   overdrive with pre-EQ
-Source/dsp/Chaos.h          glitch / crush / noise / instability
+Source/dsp/Fuzz.h           three fuzz styles
+Source/dsp/NoiseGate.h      gate
+Source/dsp/Chaos.h          pitch shifter, glitch, crush, noise, instability
 Source/dsp/Common.h         filters, RNG, helpers
+Source/Modules.h            the five pedals and the chain order
 Source/Parameters.h         every parameter (IDs, ranges, defaults)
-Source/PluginProcessor.*    audio processing, oversampling, state
-Source/PluginEditor.*       the UI
+Source/PluginProcessor.*    audio processing, oversampling, chain, state
+Source/PluginEditor.*       the UI, with Source/ui/ holding its parts
 CMakeLists.txt              build
-tests/                      DSP and processor tests
+tests/                      DSP, processor and UI snapshot tests
 ```
 
 ## Tweaking the sound
 
-Everything is deliberately simple to adjust:
-
 - Ranges and defaults for every knob: `Source/Parameters.h`
-- How the Chaos knobs map to behaviour: `Chaos::updateTick()` in `Source/dsp/Chaos.h`
-- Overdrive character (clip voltage, gain range, tone range): `Source/dsp/Tubescreamer.h`
+- How the Chaos knobs map to behaviour: `Chaos.h`
+- Overdrive character (clip voltage, gain range, tone range): `Tubescreamer.h`
+- Fuzz voicings (frequencies, gains, clipping curves): `Fuzz.h`

@@ -2,72 +2,177 @@
 
 namespace
 {
-    const juce::Colour kOctaverColour   { 0xffe8a838 };   // amber
-    const juce::Colour kOverdriveColour { 0xff56c96b };   // green
-    const juce::Colour kChaosColour     { 0xffec4a62 };   // red
-    const juce::Colour kNeutral         { 0xff8a8af0 };
+    constexpr int kWidth = 1180, kHeight = 748;
+    constexpr int kMargin = 28;
 }
 
 ChaosPedalsEditor::ChaosPedalsEditor (ChaosPedalsProcessor& p)
     : AudioProcessorEditor (&p),
-      octaver   (p.apvts, "OCTAVER",   "octave down / up",              ids::octOn, kOctaverColour),
-      overdrive (p.apvts, "OVERDRIVE", "tube screamer style, pre-EQ",   ids::tsOn,  kOverdriveColour),
-      chaos     (p.apvts, "CHAOS",     "noise / glitch / instability",  ids::chOn,  kChaosColour),
-      inKnob    (p.apvts, ids::inGain,  "Input",  kNeutral),
-      outKnob   (p.apvts, ids::outGain, "Output", kNeutral)
+      proc (p),
+      inKnob  (p.apvts, ids::inGain,  "Input",  theme::neutral),
+      outKnob (p.apvts, ids::outGain, "Output", theme::neutral),
+      strip (p.apvts)
 {
     setLookAndFeel (&laf);
 
-    octaver.addSection ("LEVELS", 2, { { ids::octDry, "Dry" }, { ids::octDown1, "-1 Oct" },
-                                        { ids::octDown2, "-2 Oct" }, { ids::octUp, "+1 Oct" } });
-    octaver.addSection ("FILTER", 2, { { ids::octTone, "Tone" }, { ids::octTrack, "Track" } });
-
-    overdrive.addSection ("TONE",   3, { { ids::tsDrive, "Drive" }, { ids::tsTone, "Tone" }, { ids::tsLevel, "Level" } });
-    overdrive.addSection ("PRE-EQ", 3, { { ids::tsLowCut, "Low Cut" }, { ids::tsHump, "Hump" }, { ids::tsMidGain, "Mid Gain" },
-                                          { ids::tsMidFreq, "Mid Freq" }, { ids::tsHighCut, "High Cut" } });
-
-    chaos.addSection ("DESTRUCTION", 3, { { ids::chIntensity, "Intensity" }, { ids::chChaos, "Chaos" }, { ids::chStability, "Stability" } });
-    chaos.addSection ("TEXTURES",    3, { { ids::chCrush, "Crush" }, { ids::chGlitch, "Glitch" }, { ids::chNoise, "Noise" } });
-    chaos.addSection ("BLEND",       3, { { ids::chMix, "Mix" } });
-
-    addAndMakeVisible (octaver);
-    addAndMakeVisible (overdrive);
-    addAndMakeVisible (chaos);
+    inKnob.reserveHint = outKnob.reserveHint = false;
     addAndMakeVisible (inKnob);
     addAndMakeVisible (outKnob);
+    addAndMakeVisible (inMeter);
+    addAndMakeVisible (outMeter);
+    addAndMakeVisible (strip);
 
-    setSize (1040, 656);
+    auto gate = std::make_unique<GatePage> (p.apvts);
+    gatePage = gate.get();
+    pages[(size_t) modules::Gate] = std::move (gate);
+
+    pages[(size_t) modules::Octaver]   = std::make_unique<OctaverPage> (p.apvts);
+    pages[(size_t) modules::Overdrive] = std::make_unique<OverdrivePage> (p.apvts);
+
+    auto fuzz = std::make_unique<FuzzPage> (p.apvts);
+    fuzzPage = fuzz.get();
+    pages[(size_t) modules::Fuzz] = std::move (fuzz);
+
+    pages[(size_t) modules::Chaos] = std::make_unique<ChaosPage> (p.apvts);
+
+    for (auto& page : pages)
+    {
+        addChildComponent (*page);
+        page->setVisible (false);
+    }
+
+    strip.onSelect = [this] (int m) { selectModule (m); };
+    strip.onOrderChanged = [this] (const modules::Order& o) { proc.setChainOrder (o); };
+
+    setSize (kWidth, kHeight);
+
+    syncOrderFromProcessor (true);
+    selectModule (modules::Overdrive, false);
+
+    proc.apvts.state.addListener (this);
+    startTimerHz (30);
 }
 
 ChaosPedalsEditor::~ChaosPedalsEditor()
 {
+    stopTimer();
+    proc.apvts.state.removeListener (this);
     setLookAndFeel (nullptr);
 }
 
+//==============================================================================
+void ChaosPedalsEditor::selectModule (int module, bool animate)
+{
+    module = juce::jlimit (0, (int) modules::Count - 1, module);
+    selected = module;
+
+    auto& animator = juce::Desktop::getInstance().getAnimator();
+
+    for (int m = 0; m < modules::Count; ++m)
+    {
+        auto& page = *pages[(size_t) m];
+        if (m == module) continue;
+        animator.cancelAnimation (&page, false);
+        page.setAlpha (1.0f);
+        page.setVisible (false);
+    }
+
+    auto& page = *pages[(size_t) module];
+    animator.cancelAnimation (&page, false);
+    page.setAlpha (1.0f);
+
+    if (animate && isShowing())
+        animator.fadeIn (&page, 170);
+    else
+        page.setVisible (true);
+
+    page.toFront (false);
+    strip.setSelected (module);
+    repaint();
+}
+
+void ChaosPedalsEditor::syncOrderFromProcessor (bool snap)
+{
+    strip.setOrder (proc.getChainOrder(), snap);
+}
+
+void ChaosPedalsEditor::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
+{
+    if (property != ChaosPedalsProcessor::chainOrderProperty)
+        return;
+
+    // can be called from any thread (e.g. when the host restores a session)
+    juce::Component::SafePointer<ChaosPedalsEditor> safe (this);
+    juce::MessageManager::callAsync ([safe]
+    {
+        if (safe != nullptr)
+            safe->syncOrderFromProcessor (false);
+    });
+}
+
+void ChaosPedalsEditor::timerCallback()
+{
+    inMeter.pushPeak  (proc.takeInputPeak());
+    outMeter.pushPeak (proc.takeOutputPeak());
+
+    const float gateGain = proc.getGateGain();
+    strip.setGateGain (gateGain);
+    gatePage->setGateGain (gateGain);
+
+    for (auto& page : pages)
+        if (page->isVisible())
+            page->tick();
+}
+
+//==============================================================================
 void ChaosPedalsEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff0f0f13));
+    using namespace juce;
 
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
-    g.drawText ("CHAOS PEDALS", 24, 16, 400, 40, juce::Justification::centredLeft);
+    g.setGradientFill (ColourGradient (Colour (0xff12121a), (float) getWidth() * 0.3f, 0.0f,
+                                       theme::bg, (float) getWidth() * 0.5f, (float) getHeight(), false));
+    g.fillAll();
 
-    g.setColour (juce::Colour (0xff8c8c99));
-    g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("signal path:  octaver  >  overdrive  >  chaos", 26, 54, 500, 20, juce::Justification::centredLeft);
+    // title
+    g.setColour (theme::text);
+    g.setFont (theme::font (38.0f, true, 0.16f));
+    g.drawText ("CHAOS PEDALS", kMargin, 16, 560, 46, Justification::centredLeft);
+
+    // five colour bars, one per pedal
+    for (int m = 0; m < modules::Count; ++m)
+    {
+        g.setColour (theme::accentFor (m));
+        g.fillRoundedRectangle ((float) (kMargin + 2 + m * 46), 66.0f, 40.0f, 4.0f, 2.0f);
+    }
+
+    g.setColour (theme::textDim);
+    g.setFont (theme::font (13.0f));
+    g.drawText ("Five pedals, one chain. Drag the tiles to change their order.", kMargin + 2, 76, 600, 20, Justification::centredLeft);
 }
 
 void ChaosPedalsEditor::resized()
 {
-    auto r = getLocalBounds().reduced (12);
+    auto area = getLocalBounds().reduced (kMargin, 0);
 
-    auto header = r.removeFromTop (108);
-    outKnob.setBounds (header.removeFromRight (100));
-    inKnob.setBounds  (header.removeFromRight (100));
+    // header: Input and Output knobs, each with a meter
+    auto header = area.removeFromTop (118).withTrimmedTop (8);
+    {
+        auto out = header.removeFromRight (130);
+        outMeter.setBounds (out.removeFromRight (14).withTrimmedTop (28).withTrimmedBottom (30));
+        out.removeFromRight (8);
+        outKnob.setBounds (out);
 
-    const int gap = 12;
-    const int w = (r.getWidth() - 2 * gap) / 3;
-    octaver.setBounds   (r.removeFromLeft (w));   r.removeFromLeft (gap);
-    overdrive.setBounds (r.removeFromLeft (w));   r.removeFromLeft (gap);
-    chaos.setBounds     (r);
+        header.removeFromRight (18);
+
+        auto in = header.removeFromRight (130);
+        inMeter.setBounds (in.removeFromRight (14).withTrimmedTop (28).withTrimmedBottom (30));
+        in.removeFromRight (8);
+        inKnob.setBounds (in);
+    }
+
+    strip.setBounds (area.removeFromTop (92));
+    area.removeFromTop (10);
+
+    for (auto& page : pages)
+        page->setBounds (area.withTrimmedBottom (kMargin));
 }

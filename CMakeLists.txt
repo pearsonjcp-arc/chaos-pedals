@@ -71,8 +71,22 @@ target_link_libraries(ChaosPedals
 # Optional: JUCE-free DSP tests.   cmake -B build -DCHAOS_BUILD_TESTS=ON && cmake --build build --target dsp_test
 option(CHAOS_BUILD_TESTS "Build the standalone DSP tests" OFF)
 if(CHAOS_BUILD_TESTS)
-    add_executable(dsp_test tests/dsp_test.cpp)
-    target_include_directories(dsp_test PRIVATE Source/dsp)
+    foreach(t dsp_test fuzz_gate_test chaos_test)
+        add_executable(${t} tests/${t}.cpp)
+        target_include_directories(${t} PRIVATE Source/dsp)
+    endforeach()
+
+    # Renders the editor to PNG files (one per pedal) without a display.
+    add_executable(editor_snapshot tests/editor_snapshot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_compile_definitions(editor_snapshot PRIVATE
+        JucePlugin_Name="Chaos Pedals"
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(editor_snapshot
+        PRIVATE
+            juce::juce_audio_utils
+            juce::juce_dsp
+            juce::juce_recommended_config_flags)
 
     # Loads the real processor and editor without a host (no audio device or display needed).
     add_executable(processor_test tests/processor_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)

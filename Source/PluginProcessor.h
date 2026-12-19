@@ -3,11 +3,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "Modules.h"
 #include "Parameters.h"
 #include "dsp/Dsp.h"
 
 //==============================================================================
-// Signal chain:  Input gain -> Octaver -> Overdrive (4x oversampled) -> Chaos -> Output gain
+// Signal chain:  Input gain -> [five pedals in the user's chosen order] -> Output gain
+// The pedals are Gate, Octaver, Overdrive, Fuzz and Chaos (see Modules.h).
 class ChaosPedalsProcessor : public juce::AudioProcessor
 {
 public:
@@ -38,6 +40,23 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    //==========================================================================
+    // --- API for the editor ---------------------------------------------------
+    // The pedal order is stored in apvts.state as the string property "chainOrder"
+    // (e.g. "0,1,2,3,4"). The editor can listen to apvts.state (juce::ValueTree::Listener) to
+    // be told when it changes, including when a session is loaded.
+    static inline const juce::Identifier chainOrderProperty { "chainOrder" };
+
+    modules::Order getChainOrder() const;                 // any thread
+    void setChainOrder (const modules::Order& newOrder);  // message thread. Ignores invalid orders.
+
+    // Peak levels since the last call (linear, 0..1+). The editor polls these from a timer and applies its own decay.
+    float takeInputPeak()  { return inPeak.exchange (0.0f); }
+    float takeOutputPeak() { return outPeak.exchange (0.0f); }
+
+    // 1 = gate open, 0 = fully closed (for an LED). Meaningful while the gate is on.
+    float getGateGain() const { return gateGainForUi.load(); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -47,21 +66,37 @@ private:
     struct Raw
     {
         std::atomic<float> *inGain, *outGain;
-        std::atomic<float> *octOn, *octDry, *octDown1, *octDown2, *octUp, *octTone, *octTrack;
-        std::atomic<float> *tsOn, *tsDrive, *tsTone, *tsLevel, *tsLowCut, *tsHump, *tsMidGain, *tsMidFreq, *tsHighCut;
-        std::atomic<float> *chOn, *chIntensity, *chChaos, *chCrush, *chGlitch, *chNoise, *chStability, *chMix;
+        std::atomic<float> *gateOn, *gateThresh, *gateRelease, *gateRange;
+        std::atomic<float> *octOn, *octDry, *octDown1, *octDown2, *octUp, *octTone, *octTrack, *octGrit, *octFizz;
+        std::atomic<float> *tsOn, *tsDrive, *tsTone, *tsLevel, *tsMix, *tsLowCut, *tsHump, *tsHumpLevel, *tsMidGain, *tsMidFreq, *tsHighCut;
+        std::atomic<float> *fzOn, *fzStyle, *fzLevel, *fzTone, *fzDist, *fzCrunch, *fzScoop, *fzGlare, *fzBlend, *fzVoice, *fzLow, *fzHigh, *fzCustom;
+        std::atomic<float> *chOn, *chIntensity, *chChaos, *chCrush, *chGlitch, *chNoise, *chStability, *chMix, *chPanic, *chSpeed, *chRise, *chShift1, *chShift2;
     } raw {};
 
+    void runModule (int module, juce::AudioBuffer<float>& buffer, int numCh, int n);
+    void processGate    (juce::AudioBuffer<float>&, int numCh, int n);
+    void processOctaver (juce::AudioBuffer<float>&, int numCh, int n);
+    void processOverdrive (juce::AudioBuffer<float>&, int numCh, int n);
+    void processFuzz    (juce::AudioBuffer<float>&, int numCh, int n);
+    void processChaos   (juce::AudioBuffer<float>&, int numCh, int n);
+
+    // DSP
+    chaospedals::NoiseGate    gate;
     chaospedals::Octaver      octaver[kMaxChannels];
     chaospedals::Tubescreamer overdrive[kMaxChannels];
+    chaospedals::Fuzz         fuzz[kMaxChannels];
     chaospedals::Chaos        chaos[kMaxChannels];
 
-    juce::dsp::Oversampling<float> oversampling;
+    juce::dsp::Oversampling<float> overdriveOversampling, fuzzOversampling;
+
+    // state shared with the editor
+    std::array<std::atomic<int>, modules::Count> chainOrder;
+    std::atomic<float> inPeak { 0.0f }, outPeak { 0.0f }, gateGainForUi { 1.0f };
 
     double sampleRate = 44100.0;
     int    maxBlockSize = 512;
     float  lastInGain = 1.0f, lastOutGain = 1.0f;
-    bool   wasOctOn = false, wasTsOn = false, wasChOn = false;
+    std::array<bool, modules::Count> wasOn {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChaosPedalsProcessor)
 };

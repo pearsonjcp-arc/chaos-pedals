@@ -101,6 +101,46 @@ struct Biquad
         set (1 + al * A, -2 * cw, 1 - al * A, 1 + al / A, -2 * cw, 1 - al / A);
     }
 
+    // Shelves use the RBJ cookbook with shelf slope S = 1.
+    void setLowShelf (double fs, double f, double gainDb)
+    {
+        const double A = std::pow (10.0, gainDb / 40.0);
+        const double w = 2.0 * kPi * safeFreq (f, fs) / fs, cw = std::cos (w), sw = std::sin (w);
+        const double al = sw * 0.70710678;                       // sin(w)/2 * sqrt(2) for S = 1
+        const double tsa = 2.0 * std::sqrt (A) * al;
+        set (A * ((A + 1) - (A - 1) * cw + tsa), 2 * A * ((A - 1) - (A + 1) * cw), A * ((A + 1) - (A - 1) * cw - tsa),
+             (A + 1) + (A - 1) * cw + tsa, -2 * ((A - 1) + (A + 1) * cw), (A + 1) + (A - 1) * cw - tsa);
+    }
+
+    void setHighShelf (double fs, double f, double gainDb)
+    {
+        const double A = std::pow (10.0, gainDb / 40.0);
+        const double w = 2.0 * kPi * safeFreq (f, fs) / fs, cw = std::cos (w), sw = std::sin (w);
+        const double al = sw * 0.70710678;
+        const double tsa = 2.0 * std::sqrt (A) * al;
+        set (A * ((A + 1) + (A - 1) * cw + tsa), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - tsa),
+             (A + 1) - (A - 1) * cw + tsa, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - tsa);
+    }
+
+    // Band-pass with 0 dB peak gain.
+    void setBandpass (double fs, double f, double q)
+    {
+        const double w = 2.0 * kPi * safeFreq (f, fs) / fs, cw = std::cos (w), al = std::sin (w) / (2.0 * q);
+        set (al, 0.0, -al, 1 + al, -2 * cw, 1 - al);
+    }
+
+    void setAllpass (double fs, double f, double q = 0.70710678)
+    {
+        const double w = 2.0 * kPi * safeFreq (f, fs) / fs, cw = std::cos (w), al = std::sin (w) / (2.0 * q);
+        set (1 - al, -2 * cw, 1 + al, 1 + al, -2 * cw, 1 - al);
+    }
+
+    void setNotch (double fs, double f, double q)
+    {
+        const double w = 2.0 * kPi * safeFreq (f, fs) / fs, cw = std::cos (w), al = std::sin (w) / (2.0 * q);
+        set (1.0, -2 * cw, 1.0, 1 + al, -2 * cw, 1 - al);
+    }
+
     inline float process (float x)
     {
         const double in = (double) x;

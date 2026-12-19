@@ -1,7 +1,9 @@
 #pragma once
 
-// Convenience header: pulls in all three pedal DSP blocks.
+// Convenience header: pulls in every pedal DSP block.
 #include "Common.h"
+#include "NoiseGate.h"
 #include "Octaver.h"
 #include "Tubescreamer.h"
+#include "Fuzz.h"
 #include "Chaos.h"
