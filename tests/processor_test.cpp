@@ -23,7 +23,7 @@ static void setParam (ChaosPedalsProcessor& p, const char* id, float plainValue)
         prm->setValueNotifyingHost (prm->convertTo0to1 (plainValue));
 }
 
-static const char* const kOnIds[modules::Count] = { ids::gateOn, ids::octOn, ids::tsOn, ids::fzOn, ids::chOn };
+static const char* const kOnIds[modules::Count] = { ids::gateOn, ids::octOn, ids::tsOn, ids::fzOn, ids::chOn, ids::preOn };
 
 static void setModulesOn (ChaosPedalsProcessor& p, std::array<bool, modules::Count> on)
 {
@@ -36,7 +36,8 @@ static void maxOutKnobs (ChaosPedalsProcessor& p)
     for (auto* id : { ids::octDry, ids::octDown1, ids::octDown2, ids::octUp, ids::octGrit, ids::octFizz,
                       ids::tsDrive, ids::tsTone, ids::tsMix,
                       ids::fzLevel, ids::fzTone, ids::fzDist, ids::fzCrunch, ids::fzScoop, ids::fzGlare, ids::fzBlend,
-                      ids::fzLow, ids::fzHigh,
+                      ids::fzLow, ids::fzHigh, ids::fzBass, ids::fzSquash,
+                      ids::preDrive, ids::preTone, ids::preLevel, ids::preMix,
                       ids::chIntensity, ids::chChaos, ids::chCrush, ids::chGlitch, ids::chNoise, ids::chMix,
                       ids::chPanic, ids::chSpeed })
         setParam (p, id, 1.0f);
@@ -106,10 +107,11 @@ int main()
         const double rates[]    = { 44100.0, 48000.0, 96000.0 };
         std::mt19937 rng (42);
 
-        // each pedal alone, then all five together
-        std::array<std::array<bool, modules::Count>, 6> combos {};
+        // each pedal alone, then all six together
+        constexpr size_t kAll = (size_t) modules::Count;
+        std::array<std::array<bool, modules::Count>, kAll + 1> combos {};
         for (int m = 0; m < modules::Count; ++m) combos[(size_t) m][(size_t) m] = true;
-        combos[5].fill (true);
+        combos[kAll].fill (true);
 
         for (int li = 0; li < 3; ++li)
         for (double sr : rates)
@@ -130,7 +132,7 @@ int main()
             setModulesOn (p, combos[ci]);
             if (stress) maxOutKnobs (p);
 
-            if (ci == 5)   // all together: a random order each time
+            if (ci == kAll)   // all together: a random order each time
             {
                 modules::Order o = modules::defaultOrder;
                 std::shuffle (o.begin(), o.end(), rng);
@@ -156,7 +158,9 @@ int main()
                     setParam (p, ids::chGlitch,  rnd.nextFloat());
                     setParam (p, ids::tsDrive,   rnd.nextFloat());
                     setParam (p, ids::octDown1,  rnd.nextFloat());
-                    setParam (p, ids::fzStyle,   (float) rnd.nextInt (3));
+                    setParam (p, ids::fzStyle,   (float) rnd.nextInt (4));
+                    setParam (p, ids::preMode,   (float) rnd.nextInt (4));
+                    setParam (p, ids::preDrive,  rnd.nextFloat());
                     setParam (p, ids::fzVoice,   (float) rnd.nextInt (3));
                     setParam (p, ids::fzDist,    rnd.nextFloat());
                     setParam (p, ids::chShift1,  rnd.nextBool() ? 1.0f : 0.0f);
@@ -201,7 +205,7 @@ int main()
         p.setBusesLayout (bl);
         p.setPlayConfigDetails (1, 2, 48000.0, 256);
         p.prepareToPlay (48000.0, 256);
-        setModulesOn (p, { false, false, false, false, false });
+        setModulesOn (p, { false, false, false, false, false, false });
 
         juce::AudioBuffer<float> buf (2, 256);
         juce::MidiBuffer midi;
@@ -223,11 +227,11 @@ int main()
         ChaosPedalsProcessor p;
         CHECK (p.getChainOrder() == modules::defaultOrder, "default order wrong");
 
-        modules::Order custom { modules::Chaos, modules::Fuzz, modules::Octaver, modules::Gate, modules::Overdrive };
+        modules::Order custom { modules::Chaos, modules::Fuzz, modules::Preamp, modules::Octaver, modules::Gate, modules::Overdrive };
         p.setChainOrder (custom);
         CHECK (p.getChainOrder() == custom, "order not stored");
 
-        modules::Order bad { 0, 0, 1, 2, 3 };
+        modules::Order bad { 0, 0, 1, 2, 3, 4 };
         p.setChainOrder (bad);
         CHECK (p.getChainOrder() == custom, "invalid order was accepted");
 
@@ -248,20 +252,24 @@ int main()
         r.setStateInformation (old.getData(), (int) old.getSize());
         CHECK (r.getChainOrder() == modules::defaultOrder, "missing order did not fall back to default");
 
+        // a session saved with the five-pedal order (before the Preamp existed) gets the Preamp added at the end
+        CHECK (modules::parse ("3,4,0,1,2") == modules::Order ({ 3, 4, 0, 1, 2, modules::Preamp }), "old five-pedal order not upgraded");
+        CHECK (modules::parse ("0,1,2,3,3") == modules::defaultOrder, "invalid five-pedal order not rejected");
+
         // order really changes the sound: octaver -> fuzz is not the same as fuzz -> octaver
         auto renderWithOrder = [] (modules::Order o)
         {
             ChaosPedalsProcessor a;
             a.prepareToPlay (48000.0, 256);
-            setModulesOn (a, { false, true, false, true, false });
+            setModulesOn (a, { false, true, false, true, false, false });
             setParam (a, ids::octDown1, 1.0f);
             setParam (a, ids::fzOn, 1.0f);
             setParam (a, ids::fzDist, 0.8f);
             a.setChainOrder (o);
             return render (a, 48000.0, 256, 1.0);
         };
-        const auto x = renderWithOrder ({ modules::Octaver, modules::Fuzz, modules::Gate, modules::Overdrive, modules::Chaos });
-        const auto y = renderWithOrder ({ modules::Fuzz, modules::Octaver, modules::Gate, modules::Overdrive, modules::Chaos });
+        const auto x = renderWithOrder ({ modules::Octaver, modules::Fuzz, modules::Gate, modules::Overdrive, modules::Chaos, modules::Preamp });
+        const auto y = renderWithOrder ({ modules::Fuzz, modules::Octaver, modules::Gate, modules::Overdrive, modules::Chaos, modules::Preamp });
         double diff = 0.0, energy = 0.0;
         for (int i = 0; i < x.getNumSamples(); ++i)
         {
@@ -341,7 +349,7 @@ int main()
             }
 
             // changing the order while an editor is open must not crash (the editor follows it asynchronously)
-            p.setChainOrder ({ modules::Chaos, modules::Fuzz, modules::Octaver, modules::Gate, modules::Overdrive });
+            p.setChainOrder ({ modules::Chaos, modules::Fuzz, modules::Preamp, modules::Octaver, modules::Gate, modules::Overdrive });
         }
         else CHECK (false, "editor has an unexpected type");
     }

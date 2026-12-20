@@ -27,6 +27,7 @@ namespace theme
             case modules::Overdrive: return juce::Colour (0xff56c96b);   // green
             case modules::Fuzz:      return juce::Colour (0xffb27cff);   // violet
             case modules::Chaos:     return juce::Colour (0xffec4a62);   // red
+            case modules::Preamp:    return juce::Colour (0xff5aa9ff);   // blue
             default:                 return neutral;
         }
     }
@@ -40,6 +41,7 @@ namespace theme
             case modules::Overdrive: return ids::tsOn;
             case modules::Fuzz:      return ids::fzOn;
             case modules::Chaos:     return ids::chOn;
+            case modules::Preamp:    return ids::preOn;
             default:                 return ids::tsOn;
         }
     }

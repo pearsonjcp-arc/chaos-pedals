@@ -328,8 +328,10 @@ public:
         blend  = addKnob (styleSection, ids::fzBlend,  "Blend",  "dry mixed in");
         low    = addKnob (styleSection, ids::fzLow,    "Low",    "bass boost / cut");
         high   = addKnob (styleSection, ids::fzHigh,   "High",   "treble boost / cut");
+        bass   = addKnob (styleSection, ids::fzBass,   "Bass",   "weight of the low end");
+        squash = addKnob (styleSection, ids::fzSquash, "Squash", "compression / sag");
 
-        styleBox.addItemList ({ "Swollen Pickle", "Cathedral", "HM-2" }, 1);
+        styleBox.addItemList ({ "Swollen Pickle", "Cathedral", "HM-2", "Big Boy" }, 1);
         styleBox.setColour (juce::ComboBox::outlineColourId, accent);
         styleBox.setJustificationType (juce::Justification::centredLeft);
         addAndMakeVisible (styleBox);
@@ -378,17 +380,18 @@ protected:
     }
 
 private:
-    int currentStyle() const { return juce::jlimit (0, 2, juce::roundToInt (apvts.getRawParameterValue (ids::fzStyle)->load())); }
+    int currentStyle() const { return juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue (ids::fzStyle)->load())); }
 
     void refreshStyle()
     {
         const int st = currentStyle();
         shownStyle = st;
 
-        static const char* names[]  = { "SWOLLEN PICKLE", "CATHEDRAL", "HM-2" };
+        static const char* names[]  = { "SWOLLEN PICKLE", "CATHEDRAL", "HM-2", "BIG BOY" };
         static const char* blurbs[] = { "Big Muff style fuzz after the Way Huge Swollen Pickle MkII: huge sustain, smooth low end, scoopable mids.",
                                         "After the Spline Laboratories Cathedral: metal fuzz with a gating octave-up (Glare) and a 3-way voice.",
-                                        "After the Boss HM-2 Heavy Metal: the Swedish chainsaw. Dist, Level and big Low / High colour EQs." };
+                                        "After the Boss HM-2 Heavy Metal: the Swedish chainsaw. Dist, Level and big Low / High colour EQs.",
+                                        "Big Boy: a huge, bass-heavy, squashed wall of fuzz modelled on a reference recording. Bass sets the weight, Squash the sag." };
 
         subtitle = blurbs[st];
         sections[(size_t) styleSection]->name = juce::String (names[st]) + "  SPECIFICS";
@@ -397,6 +400,7 @@ private:
         crunch->setVisible (st == 0);  scoop->setVisible (st == 0);
         glare->setVisible (st == 1);   blend->setVisible (st == 1);
         low->setVisible (st == 2);     high->setVisible (st == 2);
+        bass->setVisible (st == 3);    squash->setVisible (st == 3);
         voiceSwitch.setVisible (st == 1);
         customButton.setVisible (st == 2);
 
@@ -410,7 +414,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> styleAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> customAttachment;
 
-    Knob *toneKnob = nullptr, *crunch = nullptr, *scoop = nullptr, *glare = nullptr, *blend = nullptr, *low = nullptr, *high = nullptr;
+    Knob *toneKnob = nullptr, *crunch = nullptr, *scoop = nullptr, *glare = nullptr, *blend = nullptr, *low = nullptr, *high = nullptr, *bass = nullptr, *squash = nullptr;
     int styleSection = 0, shownStyle = -1;
     juce::Rectangle<int> styleLabelRect, voiceLabelRect;
 };
@@ -442,4 +446,49 @@ public:
         addKnob (pitch, ids::chPanic, "Panic", "detune to tritone");
         addKnob (pitch, ids::chSpeed, "Speed", "all-pass + AM");
     }
+};
+
+//==============================================================================
+class PreampPage : public PedalPage
+{
+public:
+    explicit PreampPage (juce::AudioProcessorValueTreeState& s)
+        : PedalPage (s, modules::Preamp, "PREAMP",
+                     "Four preamp voicings, from a transparent boost to a heavily driven stage. Mix blends the preamp with the untouched signal."),
+          modeSwitch (s, ids::preMode, { "1  CLEAN", "2  WARM", "3  CRUNCH", "4  CRANKED" }, theme::accentFor (modules::Preamp))
+    {
+        headerHeight = 150;
+
+        const int main = addSection ("PREAMP", 0);
+        addKnob (main, ids::preDrive, "Drive", "pushes the gain stage");
+        addKnob (main, ids::preTone,  "Tone",  "low <> high balance");
+        addKnob (main, ids::preLevel, "Level");
+
+        const int blend = addSection ("BLEND", 0);
+        addKnob (blend, ids::preMix, "Mix", "dry / preamp");
+
+        addAndMakeVisible (modeSwitch);
+        maxCellH = 210;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        PedalPage::paint (g);
+        g.setColour (theme::textFaint);
+        g.setFont (theme::font (10.5f, true, 0.12f));
+        g.drawText ("MODE", modeLabelRect, juce::Justification::centredLeft);
+    }
+
+protected:
+    void layoutHeaderExtras (juce::Rectangle<int> area) override
+    {
+        auto row = area.withHeight (44);
+        row.translate (0, 6);
+        modeLabelRect = juce::Rectangle<int> (row.getX() + 2, row.getY() - 16, 80, 13);
+        modeSwitch.setBounds (row.withWidth (520));
+    }
+
+private:
+    Segmented modeSwitch;
+    juce::Rectangle<int> modeLabelRect;
 };

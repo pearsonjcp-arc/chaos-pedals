@@ -76,6 +76,8 @@ int main (int argc, char** argv)
     setParam (proc, ids::fzStyle, 0.0f);   show (modules::Fuzz, "ui_fuzz_pickle.png");
     setParam (proc, ids::fzStyle, 1.0f);   setParam (proc, ids::fzVoice, 1.0f);   show (modules::Fuzz, "ui_fuzz_cathedral.png");
     setParam (proc, ids::fzStyle, 2.0f);   setParam (proc, ids::fzCustom, 1.0f);  show (modules::Fuzz, "ui_fuzz_hm2.png");
+    setParam (proc, ids::fzStyle, 3.0f);   show (modules::Fuzz, "ui_fuzz_bigboy.png");
+    setParam (proc, ids::preMode, 3.0f);   show (modules::Preamp, "ui_preamp.png");
 
     setParam (proc, ids::chOn, 1.0f);
     setParam (proc, ids::chShift1, 1.0f);
@@ -85,7 +87,7 @@ int main (int argc, char** argv)
     setParam (proc, ids::chOn, 0.0f);
     setParam (proc, ids::octOn, 1.0f);
     setParam (proc, ids::gateOn, 0.0f);
-    proc.setChainOrder ({ modules::Chaos, modules::Fuzz, modules::Octaver, modules::Gate, modules::Overdrive });
+    proc.setChainOrder ({ modules::Chaos, modules::Fuzz, modules::Octaver, modules::Gate, modules::Overdrive, modules::Preamp });
     settle (700);
     std::printf ("order after setChainOrder: %s\n", modules::toString (proc.getChainOrder()).c_str());
     show (modules::Octaver, "ui_reordered.png");

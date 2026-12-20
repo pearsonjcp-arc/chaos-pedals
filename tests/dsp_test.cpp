@@ -189,7 +189,9 @@ static void testOctaver()
         {
             auto p = wetOnly (1.0f, 0.0f, 0.0f);
             p.fizz = 0.0f; p.grit = grit;
-            const auto out = runOctaver (p, in, fs);
+            // a hot note: the saturator is level-dependent, and the wet path now has a 80 Hz high-pass
+            const auto hot = sine (220.0, 0.9, fs, 2.0);
+            const auto out = runOctaver (p, hot, fs);
             fund = binMag (out, skip, 110.0, fs);
             double hs = 0.0;
             for (int k = 2; k <= 8; ++k) hs += std::pow (binMag (out, skip, 110.0 * k, fs), 2.0);

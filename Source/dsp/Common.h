@@ -7,11 +7,27 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 namespace chaospedals
 {
 constexpr double kPi = 3.14159265358979323846;
+
+#ifdef CP_TUNE
+// Development only (never defined in the plugin): lets tools override a constant through the
+// environment variables T0, T1, ... while a model is being fitted to a recording.
+inline float tune (int i, float def)
+{
+    char n[8]; std::snprintf (n, sizeof n, "T%d", i);
+    const char* e = std::getenv (n);
+    return e != nullptr ? (float) std::atof (e) : def;
+}
+#else
+constexpr float tune (int, float def) { return def; }
+#endif
+
 
 template <typename T>
 inline T clampT (T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }

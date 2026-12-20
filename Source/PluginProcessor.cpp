@@ -10,7 +10,8 @@ ChaosPedalsProcessor::ChaosPedalsProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "STATE", params::createLayout()),
       overdriveOversampling (kMaxChannels, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false),
-      fuzzOversampling      (kMaxChannels, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false)
+      fuzzOversampling      (kMaxChannels, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false),
+      preampOversampling    (kMaxChannels, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false)
 {
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
 
@@ -32,7 +33,10 @@ ChaosPedalsProcessor::ChaosPedalsProcessor()
     raw.fzTone = get (ids::fzTone);   raw.fzDist = get (ids::fzDist);     raw.fzCrunch = get (ids::fzCrunch);
     raw.fzScoop = get (ids::fzScoop); raw.fzGlare = get (ids::fzGlare);   raw.fzBlend = get (ids::fzBlend);
     raw.fzVoice = get (ids::fzVoice); raw.fzLow = get (ids::fzLow);       raw.fzHigh = get (ids::fzHigh);
-    raw.fzCustom = get (ids::fzCustom);
+    raw.fzCustom = get (ids::fzCustom); raw.fzBass = get (ids::fzBass); raw.fzSquash = get (ids::fzSquash);
+
+    raw.preOn = get (ids::preOn);     raw.preMode = get (ids::preMode);   raw.preDrive = get (ids::preDrive);
+    raw.preTone = get (ids::preTone); raw.preLevel = get (ids::preLevel); raw.preMix = get (ids::preMix);
 
     raw.chOn = get (ids::chOn);       raw.chIntensity = get (ids::chIntensity); raw.chChaos = get (ids::chChaos);
     raw.chCrush = get (ids::chCrush); raw.chGlitch = get (ids::chGlitch); raw.chNoise = get (ids::chNoise);
@@ -91,6 +95,7 @@ void ChaosPedalsProcessor::prepareToPlay (double newSampleRate, int samplesPerBl
         octaver[ch].prepare (sampleRate);
         overdrive[ch].prepare (sampleRate * kOversamplingFactor);
         fuzz[ch].prepare (sampleRate * kOversamplingFactor);
+        preamp[ch].prepare (sampleRate * kOversamplingFactor);
         chaos[ch].prepare (sampleRate, 0xC0FFEEu + 7919u * (uint32_t) ch);
     }
 
@@ -98,11 +103,14 @@ void ChaosPedalsProcessor::prepareToPlay (double newSampleRate, int samplesPerBl
     overdriveOversampling.reset();
     fuzzOversampling.initProcessing ((size_t) maxBlockSize);
     fuzzOversampling.reset();
+    preampOversampling.initProcessing ((size_t) maxBlockSize);
+    preampOversampling.reset();
 
-    // Both oversampled pedals add a few samples of delay when they are on. We report the sum; when
-    // one is bypassed the signal is early by a handful of samples (well under 0.1 ms), which is inaudible.
+    // The three oversampled pedals each add a few samples of delay when they are on. We report the sum; when
+    // one is bypassed the signal is early by a handful of samples (well under 0.2 ms), which is inaudible.
     setLatencySamples (juce::roundToInt (overdriveOversampling.getLatencyInSamples()
-                                         + fuzzOversampling.getLatencyInSamples()));
+                                         + fuzzOversampling.getLatencyInSamples()
+                                         + preampOversampling.getLatencyInSamples()));
 
     lastInGain  = dbToLin (raw.inGain->load());
     lastOutGain = dbToLin (raw.outGain->load());
@@ -140,7 +148,7 @@ void ChaosPedalsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
 
     // --- the pedals, in the user's order ---------------------------------------
-    const std::atomic<float>* onParams[modules::Count] = { raw.gateOn, raw.octOn, raw.tsOn, raw.fzOn, raw.chOn };
+    const std::atomic<float>* onParams[modules::Count] = { raw.gateOn, raw.octOn, raw.tsOn, raw.fzOn, raw.chOn, raw.preOn };
 
     for (int pos = 0; pos < modules::Count; ++pos)
     {
@@ -179,6 +187,7 @@ void ChaosPedalsProcessor::runModule (int module, juce::AudioBuffer<float>& buff
         case modules::Overdrive: processOverdrive (buffer, numCh, n); break;
         case modules::Fuzz:      processFuzz (buffer, numCh, n);      break;
         case modules::Chaos:     processChaos (buffer, numCh, n);     break;
+        case modules::Preamp:    processPreamp (buffer, numCh, n);    break;
         default: break;
     }
 }
@@ -264,6 +273,7 @@ void ChaosPedalsProcessor::processFuzz (juce::AudioBuffer<float>& buffer, int nu
     p.crunch = raw.fzCrunch->load(); p.scoop = raw.fzScoop->load();
     p.glare = raw.fzGlare->load();   p.blend = raw.fzBlend->load(); p.voice = juce::roundToInt (raw.fzVoice->load());
     p.low = raw.fzLow->load();       p.high = raw.fzHigh->load();   p.custom = raw.fzCustom->load() > 0.5f;
+    p.bass = raw.fzBass->load();     p.squash = raw.fzSquash->load();
     for (int ch = 0; ch < numCh; ++ch) fuzz[ch].setParams (p);
 
     juce::dsp::AudioBlock<float> block (buffer.getArrayOfWritePointers(), (size_t) numCh, (size_t) n);
@@ -302,6 +312,38 @@ void ChaosPedalsProcessor::processChaos (juce::AudioBuffer<float>& buffer, int n
         chaos[ch].setParams (p);
         auto* d = buffer.getWritePointer (ch);
         for (int i = 0; i < n; ++i) d[i] = chaos[ch].process (d[i]);
+    }
+}
+
+void ChaosPedalsProcessor::processPreamp (juce::AudioBuffer<float>& buffer, int numCh, int n)
+{
+    if (! wasOn[modules::Preamp])
+    {
+        for (auto& pr : preamp) pr.reset();
+        preampOversampling.reset();
+    }
+
+    PreampParams p;
+    p.mode  = juce::roundToInt (raw.preMode->load());
+    p.drive = raw.preDrive->load();  p.tone = raw.preTone->load();
+    p.level = raw.preLevel->load();  p.mix  = raw.preMix->load();
+    for (int ch = 0; ch < numCh; ++ch) preamp[ch].setParams (p);
+
+    juce::dsp::AudioBlock<float> block (buffer.getArrayOfWritePointers(), (size_t) numCh, (size_t) n);
+
+    for (size_t start = 0; start < (size_t) n; start += (size_t) maxBlockSize)
+    {
+        auto sub = block.getSubBlock (start, juce::jmin ((size_t) maxBlockSize, (size_t) n - start));
+        auto up  = preampOversampling.processSamplesUp (sub);
+
+        for (int ch = 0; ch < numCh; ++ch)
+        {
+            auto* d = up.getChannelPointer ((size_t) ch);
+            for (size_t i = 0; i < up.getNumSamples(); ++i)
+                d[i] = preamp[ch].process (d[i]);
+        }
+
+        preampOversampling.processSamplesDown (sub);
     }
 }
 

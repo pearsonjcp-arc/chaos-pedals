@@ -353,10 +353,11 @@ private:
         // name + state
         auto textArea = Rectangle<float> (r.getX() + 34.0f, r.getY() + 10.0f, r.getWidth() - 34.0f - 38.0f, r.getHeight() - 24.0f);
         g.setColour (on ? theme::text : theme::textDim);
-        g.setFont (theme::font (14.5f, true, 0.05f));
-        g.drawText (modules::names[(size_t) m], textArea.removeFromTop (textArea.getHeight() * 0.58f).toNearestInt(), Justification::bottomLeft);
+        g.setFont (theme::font (13.5f, true, 0.04f));
+        static const char* const tileNames[modules::Count] = { "GATE", "OCTAVE", "DRIVE", "FUZZ", "CHAOS", "PREAMP" };   // short, so they fit
+        g.drawText (tileNames[m], textArea.removeFromTop (textArea.getHeight() * 0.58f).toNearestInt(), Justification::bottomLeft);
 
-        String status = on ? "ACTIVE" : "BYPASSED";
+        String status = on ? "ACTIVE" : "BYPASS";
         if (m == modules::Gate && on)
             status = gateGain > 0.5f ? "OPEN" : "CLOSED";
 

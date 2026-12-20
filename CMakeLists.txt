@@ -71,7 +71,7 @@ target_link_libraries(ChaosPedals
 # Optional: JUCE-free DSP tests.   cmake -B build -DCHAOS_BUILD_TESTS=ON && cmake --build build --target dsp_test
 option(CHAOS_BUILD_TESTS "Build the standalone DSP tests" OFF)
 if(CHAOS_BUILD_TESTS)
-    foreach(t dsp_test fuzz_gate_test chaos_test)
+    foreach(t dsp_test fuzz_gate_test chaos_test preamp_test)
         add_executable(${t} tests/${t}.cpp)
         target_include_directories(${t} PRIVATE Source/dsp)
     endforeach()

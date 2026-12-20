@@ -6,6 +6,7 @@
 //   style 0  Swollen Pickle MkII (Way Huge, Big Muff style "Jumbo Fuzz")
 //   style 1  Cathedral (Spline Laboratories), 3-way voice switch + Glare octave/gate + Blend
 //   style 2  Boss HM-2 (Swedish chainsaw), Low / High "Color Mix" EQ and an HM-2W style Custom mode
+//   style 3  Big Boy: a huge, bass-heavy, compressed wall of fuzz (modelled on a reference recording)
 
 #include "Common.h"
 
@@ -13,7 +14,7 @@ namespace chaospedals
 {
 struct FuzzParams
 {
-    int   style = 0;                                // 0 Swollen Pickle, 1 Cathedral, 2 HM-2
+    int   style = 0;                                // 0 Swollen Pickle, 1 Cathedral, 2 HM-2, 3 Big Boy
     float level = 0.5f, tone = 0.5f, dist = 0.5f;   // all 0..1 (tone is ignored by the HM-2)
 
     // Swollen Pickle
@@ -27,6 +28,9 @@ struct FuzzParams
     // HM-2
     float low = 0.5f, high = 0.5f;
     bool  custom = false;
+
+    // Big Boy
+    float bass = 0.5f, squash = 0.5f;
 };
 
 namespace fuzz_detail
@@ -64,6 +68,14 @@ namespace fuzz_detail
         return dbToLin (db);
     }
 
+    // The recorded HM-2 and Big Boy only gain about +4 dB between noon and fully up on their Level knob
+    // (the plugin's Output knob has the rest of the range).
+    inline float shortLevelToGain (float l)
+    {
+        l = clampT (l, 0.0f, 1.0f);
+        return dbToLin (l < 0.5f ? -40.0f + 80.0f * l : 8.0f * (l - 0.5f));
+    }
+
     inline void glide (float& v, float target, float k) { v += (target - v) * k; }
 
     inline float sane (float v, float def, float lo, float hi)
@@ -78,35 +90,36 @@ namespace fuzz_detail
     //   dist   = Sustain (gain into both stages)
     //   tone   = Filter  (low-pass <-> high-pass blend, corners ~408 Hz like the 39k/10n and 100k/3.9n stack)
     //   crunch = compression intensity: gain into stage 2 and how soft the clipping knee is
-    //   scoop  = 0 flat mids .. 1 deep mid scoop around 820 Hz
+    //   scoop  = 0 flat mids .. 1 mid scoop, -10 dB around 400 Hz
     struct Pickle
     {
         double fs = 192000.0;
-        OnePole inHP, s1HP, s2HP, s1LP, s2LP, toneLP, toneHP, outLP;
-        Biquad scoopEq, girth;
+        OnePole inHP, s1HP, s2HP, s1LP, s2LP, toneLP, toneHP;
+        Biquad scoopEq, girth, presence, outLP1, outLP2;
         float dist = 0.5f, crunch = 0.5f, tone = 0.5f, scoop = 0.5f, level = 0.5f;
         float g1 = 10.0f, g2 = 10.0f, knee = 0.5f, outGain = 1.0f;
 
-        static constexpr float kTrim = 0.52f;
+        static constexpr float kTrim = 0.103f;   // noon level = about unity with a typical DI (matched to a real unit)
 
         void prepare (double f)
         {
             fs = f;
-            inHP.setCutoff (fs, 25.0);
-            s1HP.setCutoff (fs, 70.0);
-            s2HP.setCutoff (fs, 90.0);
-            s1LP.setCutoff (fs, 7000.0);
-            s2LP.setCutoff (fs, 6000.0);
+            inHP.setCutoff (fs, (double) tune (8, 20.0f));
+            s1HP.setCutoff (fs, (double) tune (4, 40.0f));
+            s2HP.setCutoff (fs, (double) tune (5, 60.0f));
+            s1LP.setCutoff (fs, (double) tune (6, 7000.0f));
+            s2LP.setCutoff (fs, (double) tune (7, 9000.0f));
             toneLP.setCutoff (fs, 408.0);
             toneHP.setCutoff (fs, 408.0);
-            outLP.setCutoff (fs, 9500.0);
+            outLP1.setLowpass (fs, (double) tune (3, 5100.0f), 0.5412);   // 4th-order Butterworth, ~4.6 kHz
+            outLP2.setLowpass (fs, (double) tune (3, 5100.0f), 1.3066);
             reset();
         }
 
         void reset()
         {
             inHP.reset(); s1HP.reset(); s2HP.reset(); s1LP.reset(); s2LP.reset();
-            toneLP.reset(); toneHP.reset(); outLP.reset(); scoopEq.reset(); girth.reset();
+            toneLP.reset(); toneHP.reset(); outLP1.reset(); outLP2.reset(); scoopEq.reset(); girth.reset(); presence.reset();
         }
 
         void control (const FuzzParams& p, float k)
@@ -115,12 +128,15 @@ namespace fuzz_detail
             glide (tone, p.tone, k);     glide (scoop, p.scoop, k);
             glide (level, p.level, k);
 
-            g1 = 2.0f + 60.0f * std::pow (dist, 1.5f);
-            g2 = (2.0f + 25.0f * std::pow (dist, 1.2f)) * (0.5f + crunch);
+            // The knob is tapered so that noon is the setting the recorded unit was at (effective 0.35)
+            const float sus = std::pow (dist, 1.5f);
+            g1 = dbToLin (-6.0f + 42.0f * sus);
+            g2 = (1.5f + 24.0f * std::pow (sus, 1.5f)) * (0.5f + crunch);
             knee = crunch;
 
-            scoopEq.setPeaking (fs, 820.0, 0.5, -16.0 * (double) scoop);
-            girth.setLowShelf (fs, 110.0, 3.0);
+            scoopEq.setPeaking (fs, 400.0, 0.76, -10.0 * (double) scoop);   // measured on a real unit: -10 dB at 400 Hz, Q 0.76
+            girth.setLowShelf (fs, 140.0, (double) tune (0, 2.7f));
+            presence.setPeaking (fs, 2800.0, 0.7, (double) tune (2, 6.0f));
             outGain = levelToGain (level) * kTrim;
         }
 
@@ -143,7 +159,8 @@ namespace fuzz_detail
 
             y = scoopEq.process (y);
             y = girth.process (y);
-            y = outLP.lowpass (y);
+            y = presence.process (y);
+            y = outLP2.process (outLP1.process (y));
             return y * outGain;
         }
     };
@@ -283,15 +300,15 @@ namespace fuzz_detail
         float dist = 0.5f, low = 0.5f, high = 0.5f, level = 0.5f, custom = 0.0f;
         float gain = 80.0f, outGain = 1.0f;
 
-        static constexpr float kTrim = 0.55f;
+        static constexpr float kTrim = 0.155f;
 
         void prepare (double f)
         {
             fs = f;
-            inHP.setCutoff (fs, 110.0);
-            lpA.setCutoff (fs, 12000.0);
-            boost.setPeaking (fs, 950.0, 0.7, 5.0);
-            lp2.setLowpass (fs, 7000.0, 0.7071);
+            inHP.setCutoff (fs, (double) tune (20, 60.0f));
+            lpA.setCutoff (fs, (double) tune (26, 18000.0f));
+            boost.setPeaking (fs, 950.0, 0.7, (double) tune (21, 2.1f));
+            lp2.setLowpass (fs, (double) tune (25, 12900.0f), 0.7071);
             reset();
         }
 
@@ -306,11 +323,14 @@ namespace fuzz_detail
             glide (dist, p.dist, k); glide (low, p.low, k); glide (high, p.high, k);
             glide (level, p.level, k); glide (custom, p.custom ? 1.0f : 0.0f, k);
 
-            gain = 8.0f * std::pow (10.0f, 2.0f * dist) * (1.0f + 0.8f * custom);
-            preLP.setCutoff (fs, 12000.0 * (1.0 - 0.55 * (double) dist));
-            lowPk.setPeaking  (fs, 120.0,  0.7, (double) (low  - 0.5f) * 40.0 + 3.0 * (double) custom);
-            highPk.setPeaking (fs, 2600.0, 0.8, (double) (high - 0.5f) * 40.0 + 3.0 * (double) custom);
-            outGain = levelToGain (level) * kTrim;
+            gain = tune (23, 53.7f) * std::pow (10.0f, tune (24, 0.7f) * dist) * (1.0f + 0.8f * custom);
+            preLP.setCutoff (fs, (double) tune (22, 14500.0f) * (1.0 - 0.55 * (double) dist));
+            // Low / High "Color Mix": bells measured on a real unit (max boost about +7 dB at 80 Hz, +5.4 dB at 1.08 kHz)
+            lowPk.setPeaking  (fs, (double) tune (27, 80.0f),   (double) tune (29, 1.0f),
+                               (double) (low  - 0.5f) * 2.0 * (double) tune (28, 7.0f)  + 3.0 * (double) custom);
+            highPk.setPeaking (fs, (double) tune (30, 1076.0f), (double) tune (32, 1.4f),
+                               (double) (high - 0.5f) * 2.0 * (double) tune (31, 5.4f) + 3.0 * (double) custom);
+            outGain = shortLevelToGain (level) * kTrim;
         }
 
         inline float process (float x)
@@ -333,6 +353,104 @@ namespace fuzz_detail
             return y * outGain;
         }
     };
+
+    //==========================================================================
+    // Big Boy. A huge, bass-heavy fuzz modelled on a reference recording: output spectrum peaks at the
+    // bottom of the guitar range, sits flat through the mids and falls away above ~1 kHz; strongly
+    // compressed (about 0.64 dB out per dB in); even and odd harmonics.
+    //   input HP -> stage 1 (hard, asymmetric) -> coupling -> stage 2 (soft) -> body (low shelf)
+    //   -> tone (tilt) -> top LP -> output limiter
+    //   dist   = gain into the clippers
+    //   tone   = dark <-> bright (moves the top roll-off and a presence tilt)
+    //   bass   = weight of the low end (the "big" in Big Boy)
+    //   squash = compression / sag: how much the level collapses as you play harder
+    struct BigBoy
+    {
+        double fs = 192000.0;
+        OnePole inHP, s2HP, s1LP, s2LP, sagDC;
+        Biquad body, bassShelf, tilt, topA, topB, mid;
+        float dist = 0.5f, tone = 0.5f, bass = 0.5f, squash = 0.5f, level = 0.5f;
+        float g1 = 8.0f, g2 = 1.5f, outGain = 1.0f, limPos = 0.5f, limNeg = 0.35f, knee2 = 0.6f;
+        float env = 0.0f, envAtk = 0.0f, envRel = 0.0f, sag = 1.0f, sagTarget = 1.0f;
+        int   sagCounter = 0;
+
+        static constexpr float kTrim = 0.89f;
+
+        void prepare (double f)
+        {
+            fs = f;
+            inHP.setCutoff (fs, (double) tune (40, 15.0f));
+            s2HP.setCutoff (fs, (double) tune (41, 25.0f));
+            s1LP.setCutoff (fs, (double) tune (42, 9000.0f));
+            s2LP.setCutoff (fs, (double) tune (43, 6000.0f));
+            envAtk = 1.0f - std::exp (-1.0f / (0.002f * (float) fs));
+            envRel = 1.0f - std::exp (-1.0f / (0.120f * (float) fs));
+            reset();
+        }
+
+        void reset()
+        {
+            inHP.reset(); s2HP.reset(); s1LP.reset(); s2LP.reset(); sagDC.reset();
+            body.reset(); bassShelf.reset(); tilt.reset(); topA.reset(); topB.reset(); mid.reset();
+            env = 0.0f; sag = sagTarget = 1.0f; sagCounter = 0;
+        }
+
+        void control (const FuzzParams& p, float k)
+        {
+            glide (dist, p.dist, k);   glide (tone, p.tone, k);   glide (bass, p.bass, k);
+            glide (squash, p.squash, k); glide (level, p.level, k);
+
+            g1 = dbToLin (tune (44, 19.1f) + 30.0f * (dist - 0.5f));
+            g2 = dbToLin (tune (45, 7.0f) + 12.0f * (dist - 0.5f));
+            limPos = tune (55, 0.36f);
+            limNeg = tune (56, 0.27f);
+            knee2  = tune (53, 0.46f);
+
+            // Bass: 0.5 = as recorded. The bump around 55 Hz moves, and a shelf above it carries the control up into the riff range
+            body.setPeaking (fs, (double) tune (47, 50.8f), (double) tune (54, 0.89f),
+                             (double) tune (48, 18.8f) + 12.0 * (double) (bass - 0.5f));
+            bassShelf.setLowShelf (fs, 160.0, 20.0 * (double) (bass - 0.5f));
+            mid.setPeaking (fs, (double) tune (49, 318.0f), 0.7, (double) tune (50, -2.7f));
+            tilt.setHighShelf (fs, 2200.0, -14.0 + 28.0 * (double) tone);
+            const double top = (double) tune (51, 11000.0f) * std::pow (2.0, 2.0 * (double) (tone - 0.5f));
+            topA.setLowpass (fs, top, 0.5412);
+            topB.setLowpass (fs, top, 1.3066);
+            outGain = shortLevelToGain (level) * kTrim;
+        }
+
+        inline float process (float x)
+        {
+            float v = x - inHP.lowpass (x);
+            v = bassShelf.process (body.process (v));   // the weight is added before the clippers, so they square it up
+
+            // squash: 0.5 = as recorded. Higher: the louder you play, the more the gain collapses (compression).
+            // Lower: the gain follows the playing instead (more dynamic).
+            const float a0 = std::fabs (v);
+            env += (a0 - env) * (a0 > env ? envAtk : envRel);
+            if (--sagCounter <= 0)
+            {
+                sagCounter = 64;
+                const float e = clampT (env * (1.0f / 0.02f), 1.0e-3f, 50.0f);
+                sagTarget = clampT (std::pow (e, -(squash - 0.5f) * 2.0f * tune (52, 0.25f)), 0.1f, 10.0f);
+            }
+            sag += (sagTarget - sag) * 0.002f;
+
+            const float a = s1LP.lowpass (g1 * v);
+            float c1 = a >= 0.0f ? limPos * tanhA (a / limPos) : limNeg * tanhA (a / limNeg);
+            c1 -= sagDC.lowpass (c1);
+
+            float b = g2 * c1;
+            b -= s2HP.lowpass (b);
+            const float c2 = s2LP.lowpass (kneeClip (b, knee2));
+
+            // squash acts on the output of the clippers: that is where a hard-clipped fuzz can still sag
+            float y = mid.process (c2 * sag);
+            y = tilt.process (y);
+            y = topB.process (topA.process (y));
+            return y * outGain;
+        }
+    };
+
 } // namespace fuzz_detail
 
 //==============================================================================
@@ -348,12 +466,13 @@ public:
         pickle.prepare (fs);
         cathedral.prepare (fs);
         hm2.prepare (fs);
+        bigBoy.prepare (fs);
         reset();
     }
 
     void reset()
     {
-        pickle.reset(); cathedral.reset(); hm2.reset();
+        pickle.reset(); cathedral.reset(); hm2.reset(); bigBoy.reset();
         params = FuzzParams {};
         prevParams = params;
         active = 0;
@@ -367,7 +486,7 @@ public:
     void setParams (const FuzzParams& in)
     {
         FuzzParams q = in;
-        q.style  = clampT (q.style, 0, 2);
+        q.style  = clampT (q.style, 0, 3);
         q.voice  = clampT (q.voice, 0, 2);
         q.level  = fuzz_detail::sane (q.level,  0.5f, 0.0f, 1.0f);
         q.tone   = fuzz_detail::sane (q.tone,   0.5f, 0.0f, 1.0f);
@@ -378,6 +497,8 @@ public:
         q.blend  = fuzz_detail::sane (q.blend,  0.0f, 0.0f, 1.0f);
         q.low    = fuzz_detail::sane (q.low,    0.5f, 0.0f, 1.0f);
         q.high   = fuzz_detail::sane (q.high,   0.5f, 0.0f, 1.0f);
+        q.bass   = fuzz_detail::sane (q.bass,   0.5f, 0.0f, 1.0f);
+        q.squash = fuzz_detail::sane (q.squash, 0.5f, 0.0f, 1.0f);
 
         if (snapNext)
         {
@@ -448,7 +569,8 @@ private:
         {
             case 0:  pickle.control (p, k);    break;
             case 1:  cathedral.control (p, k); break;
-            default: hm2.control (p, k);       break;
+            case 2:  hm2.control (p, k);       break;
+            default: bigBoy.control (p, k);    break;
         }
     }
 
@@ -458,7 +580,8 @@ private:
         {
             case 0:  return pickle.process (x);
             case 1:  return cathedral.process (x);
-            default: return hm2.process (x);
+            case 2:  return hm2.process (x);
+            default: return bigBoy.process (x);
         }
     }
 
@@ -468,7 +591,8 @@ private:
         {
             case 0:  pickle.reset();    break;
             case 1:  cathedral.reset(); break;
-            default: hm2.reset();       break;
+            case 2:  hm2.reset();       break;
+            default: bigBoy.reset();    break;
         }
     }
 
@@ -479,6 +603,7 @@ private:
     fuzz_detail::Pickle    pickle;
     fuzz_detail::Cathedral cathedral;
     fuzz_detail::HM2       hm2;
+    fuzz_detail::BigBoy    bigBoy;
 
     FuzzParams params, prevParams;
     int  active = 0, prevStyle = 0;

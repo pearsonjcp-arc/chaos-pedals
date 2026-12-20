@@ -1,10 +1,10 @@
 # Chaos Pedals
 
-A guitar pedal board plugin (Audio Unit for Logic Pro, plus VST3 and Standalone) with five pedals in a chain you can reorder:
+A guitar pedal board plugin (Audio Unit for Logic Pro, plus VST3 and Standalone) with six pedals in a chain you can reorder:
 
-**Gate, Octaver, Overdrive, Fuzz, Chaos** (default order)
+**Gate, Octaver, Overdrive, Fuzz, Chaos, Preamp** (default order)
 
-![Editor](docs/ui_fuzz_cathedral.png)
+![Editor](docs/ui_fuzz_bigboy.png)
 
 Each pedal has its own ON / BYPASS switch. Drag the tiles in the chain strip to change the order they run in. The order is saved
 with your Logic session. Click a tile to edit that pedal. Input and Output gain, with level meters, sit in the header.
@@ -31,7 +31,10 @@ Analog-style monophonic octaver. Play single notes, ideally on the neck pickup.
 
 Why the first version sounded like a synth: it multiplied the signal with the divided square wave, which makes a loud perfect fifth
 sit on top of the octave. It now uses a square at half the frequency following the string's volume, like a real analog octaver.
-The fifth is about 12 dB lower by default (and 15 dB lower with Fizz at 0).
+
+**Matched to a recording (v3).** The defaults were fitted to two clips of a real octaver run from the same DI: one octave down only,
+smooth, band-limited (it peaks around 125 Hz and falls about 20 dB per octave above 300 Hz, with nothing useful below ~80 Hz) and it
+follows your playing level. The octave comes out about as loud as the dry signal at 50 % mix; here that is Dry 75 % and -1 Oct 55 %.
 
 ### Overdrive (Tube Screamer style)
 The diodes only clip the *added* signal; your clean signal always passes underneath. Runs 4x oversampled.
@@ -47,16 +50,33 @@ The diodes only clip the *added* signal; your clean signal always passes underne
 | High Cut | Low-pass before the clipper. Lower = less fizz |
 
 ### Fuzz
-A style menu with three fuzzes, each with Level, Tone and Distortion plus the controls of the pedal it is based on.
-These are models by ear and by research, not circuit-exact copies.
+A style menu with four fuzzes, each with Level, Tone and Distortion plus the controls of the pedal it is based on.
+These are models built from recordings, reviews and published control lists, not circuit-exact copies. Swollen Pickle, HM-2 and
+Big Boy were fitted to recordings of real units (see "How the models were matched" below).
 
 | Style | Based on | Specific controls |
 | --- | --- | --- |
-| **Swollen Pickle** | Way Huge Swollen Pickle MkII (a Big Muff style fuzz) | **Crunch** (how compressed and squashed the fuzz is), **Scoop** (from flat mids to a deep mid scoop) |
+| **Swollen Pickle** | Way Huge Swollen Pickle MkII (a Big Muff style fuzz) | **Crunch** (how compressed and squashed the fuzz is), **Scoop** (0 = flat, default; 1 = a -10 dB scoop centred on 400 Hz) |
 | **Cathedral** | Spline Laboratories Cathedral | **Glare** (octave-up that gates the signal more as you turn it up), **Blend** (dry in), and a 3-way **Voice**: Upper Mid fuzz, Glare OD, Lower Mid fuzz. Tone acts as its Shape control |
-| **HM-2** | Boss HM-2 "Swedish chainsaw" | **Low** and **High** (about +/-20 dB at 120 Hz and 2.6 kHz, its Color Mix controls), and a **Custom** switch like the HM-2W (more gain, more fundamental kept, fuller lows and defined highs). The Tone knob is hidden because Low and High are its tone |
+| **HM-2** | Boss HM-2 "Swedish chainsaw" | **Low** (up to +/-7 dB around 80 Hz) and **High** (up to +/-5.4 dB around 1.08 kHz), its Color Mix controls, and a **Custom** switch like the HM-2W (more gain, more fundamental kept, fuller lows and defined highs). The Tone knob is hidden because Low and High are its tone |
+| **Big Boy** | A big, bass-heavy fuzz, modelled on a reference recording | **Bass** (the weight of the low end, the big hump around 55 Hz) and **Squash** (0.5 as recorded; higher = the fuzz sags and compresses as you play harder, lower = it follows your dynamics) |
 
-Output levels are matched across the styles, so switching between them stays in the same loudness range.
+Output levels are matched across the styles, so switching between them stays in the same loudness range. On HM-2 and Big Boy the
+Level knob only adds about +4 dB between noon and fully up, like the recordings did. Use the Output knob for more.
+
+### Preamp
+Four voicings plus Drive, Tone, Level and a **Mix** knob. Each mode was fitted to a recording of a real preamp, played from the
+same DI, so the gain, compression and clipping match it. Runs 4x oversampled.
+
+| Mode | Character | Gain at low level |
+| --- | --- | --- |
+| **1 Clean** | Transparent. Only the very top of a hard pick rounds off | +1.8 dB |
+| **2 Warm** | A little compression and even harmonics | +5.4 dB |
+| **3 Crunch** | Obvious compression and edge on hard picking | +8.7 dB |
+| **4 Cranked** | Heavy asymmetric clipping with plenty of top | +15.9 dB |
+
+Drive moves the gain +/-12 dB around the recorded gain of the mode (harder clipping as you raise it), Tone tilts low against high,
+Level is -24 .. +12 dB, and Mix blends the preamp with your untouched signal. The mode names are mine: rename them in `Parameters.h`.
 
 ### Chaos (inspired by Tallon Electric's The Noise)
 The first version was a noise and glitch box, which sounded like white noise and not like The Noise. The Noise is actually a destructive
@@ -131,14 +151,32 @@ cp -R "Chaos Pedals.component" ~/Library/Audio/Plug-Ins/Components/
 
 Then restart Logic. The build is ad-hoc signed, not notarised, which is fine for testing on your own Mac.
 
+## How the models were matched
+
+Swollen Pickle, HM-2, Big Boy, the Octaver and the four Preamp modes were fitted to recordings of real units, all played from one raw
+guitar DI. The fit is done in code: the DI is run through the plugin's DSP and compared with the recording (tone curve in 1/6-octave
+bands, crest factor, how much the output level follows the input level, and sample-by-sample error where it makes sense).
+
+| Model | What was matched | Result on the recording's DI |
+| --- | --- | --- |
+| Swollen Pickle | tone shape, dynamics, and the Scoop control (a clean -10 dB / Q 0.76 bell at 400 Hz) | tone within ~3 dB, level within 0.2 dB (also with Scoop at max). Crest factor 10 dB against 14 dB: mine is a little squarer |
+| HM-2 (noon / High up / all max) | tone, crest, level, the High bell (+5.4 dB at 1.08 kHz) and Low bell (+7 dB at 80 Hz) | tone within 0.6 dB, level within 0.1 dB |
+| Big Boy | tone (with a +17 dB bump at 55 Hz), crest, level | tone within 1.5 dB, level within 0.2 dB |
+| Octaver | tone of the octave, level relationship, one octave down only | tone within ~3 dB |
+| Preamp 1-4 | small-signal gain, compression curve, asymmetry, harmonic content | tone within 1.2 dB, level within 0.5 dB |
+
+Not matched, because there is no recording of it: **Cathedral** (still built from its published control list), the Tube Screamer
+and Chaos. Knob settings of the recordings were assumed (noon for the Pickle and Big Boy, max for the HM-2 "at max"), so a mismatch
+in the knob ranges is possible, in particular the cut side of the HM-2 Low and High, which only the boost side was recorded for.
+
 ## Tests
 
 The DSP is plain C++ with no JUCE dependency (`Source/dsp/`), so it can be tested on its own:
 
 ```bash
 cmake -B build -DCHAOS_BUILD_TESTS=ON
-cmake --build build --target dsp_test fuzz_gate_test chaos_test processor_test editor_snapshot
-./build/dsp_test && ./build/fuzz_gate_test && ./build/chaos_test && ./build/processor_test
+cmake --build build --target dsp_test fuzz_gate_test chaos_test preamp_test processor_test editor_snapshot
+./build/dsp_test && ./build/fuzz_gate_test && ./build/chaos_test && ./build/preamp_test && ./build/processor_test
 ```
 
 `processor_test` loads the real plugin and runs every pedal across channel layouts, block sizes, sample rates and random pedal orders.
@@ -149,11 +187,12 @@ cmake --build build --target dsp_test fuzz_gate_test chaos_test processor_test e
 ```
 Source/dsp/Octaver.h        octaver
 Source/dsp/Tubescreamer.h   overdrive with pre-EQ
-Source/dsp/Fuzz.h           three fuzz styles
+Source/dsp/Fuzz.h           four fuzz styles
+Source/dsp/Preamp.h         four-mode preamp
 Source/dsp/NoiseGate.h      gate
 Source/dsp/Chaos.h          pitch shifter, glitch, crush, noise, instability
 Source/dsp/Common.h         filters, RNG, helpers
-Source/Modules.h            the five pedals and the chain order
+Source/Modules.h            the six pedals and the chain order
 Source/Parameters.h         every parameter (IDs, ranges, defaults)
 Source/PluginProcessor.*    audio processing, oversampling, chain, state
 Source/PluginEditor.*       the UI, with Source/ui/ holding its parts

@@ -41,7 +41,7 @@ namespace ids
     inline constexpr const char* tsMidFreq   = "ts_midfreq";
     inline constexpr const char* tsHighCut   = "ts_highcut";
 
-    // fuzz (style: 0 Swollen Pickle, 1 Cathedral, 2 HM-2)
+    // fuzz (style: 0 Swollen Pickle, 1 Cathedral, 2 HM-2, 3 Big Boy)
     inline constexpr const char* fzOn     = "fz_on";
     inline constexpr const char* fzStyle  = "fz_style";
     inline constexpr const char* fzLevel  = "fz_level";
@@ -55,6 +55,16 @@ namespace ids
     inline constexpr const char* fzLow    = "fz_low";      // HM-2
     inline constexpr const char* fzHigh   = "fz_high";     // HM-2
     inline constexpr const char* fzCustom = "fz_custom";   // HM-2 (HM-2W Custom mode)
+    inline constexpr const char* fzBass   = "fz_bass";     // Big Boy
+    inline constexpr const char* fzSquash = "fz_squash";   // Big Boy
+
+    // preamp
+    inline constexpr const char* preOn    = "pre_on";
+    inline constexpr const char* preMode  = "pre_mode";
+    inline constexpr const char* preDrive = "pre_drive";
+    inline constexpr const char* preTone  = "pre_tone";
+    inline constexpr const char* preLevel = "pre_level";
+    inline constexpr const char* preMix   = "pre_mix";
 
     // chaos
     inline constexpr const char* chOn        = "ch_on";
@@ -162,14 +172,14 @@ namespace params
 
         // --- octaver ------------------------------------------------------------
         layout.add (makeBool  (ids::octOn,    "Octaver On", false));
-        layout.add (makeFloat (ids::octDry,   "Octaver Dry",    unit01, 1.0f, Unit::Percent));
-        layout.add (makeFloat (ids::octDown1, "Octaver -1 Oct", unit01, 0.7f, Unit::Percent));
+        layout.add (makeFloat (ids::octDry,   "Octaver Dry",    unit01, 0.75f, Unit::Percent));
+        layout.add (makeFloat (ids::octDown1, "Octaver -1 Oct", unit01, 0.55f, Unit::Percent));
         layout.add (makeFloat (ids::octDown2, "Octaver -2 Oct", unit01, 0.0f, Unit::Percent));
         layout.add (makeFloat (ids::octUp,    "Octaver +1 Oct", unit01, 0.0f, Unit::Percent));
-        layout.add (makeFloat (ids::octTone,  "Octaver Tone",   logRange (200.0f, 8000.0f), 1000.0f, Unit::Hertz));
+        layout.add (makeFloat (ids::octTone,  "Octaver Tone",   logRange (200.0f, 8000.0f), 650.0f, Unit::Hertz));
         layout.add (makeFloat (ids::octTrack, "Octaver Track",  logRange (120.0f, 1000.0f), 400.0f,  Unit::Hertz));
         layout.add (makeFloat (ids::octGrit,  "Octaver Grit",   unit01, 0.25f, Unit::Percent));
-        layout.add (makeFloat (ids::octFizz,  "Octaver Fizz",   unit01, 0.15f, Unit::Percent));
+        layout.add (makeFloat (ids::octFizz,  "Octaver Fizz",   unit01, 0.05f, Unit::Percent));
 
         // --- overdrive ----------------------------------------------------------
         layout.add (makeBool  (ids::tsOn,        "Overdrive On", true));
@@ -186,18 +196,28 @@ namespace params
 
         // --- fuzz ---------------------------------------------------------------
         layout.add (makeBool   (ids::fzOn,     "Fuzz On", false));
-        layout.add (makeChoice (ids::fzStyle,  "Fuzz Style", { "Swollen Pickle", "Cathedral", "HM-2" }, 0));
+        layout.add (makeChoice (ids::fzStyle,  "Fuzz Style", { "Swollen Pickle", "Cathedral", "HM-2", "Big Boy" }, 0));
         layout.add (makeFloat  (ids::fzLevel,  "Fuzz Level",      unit01, 0.5f, Unit::Percent));
         layout.add (makeFloat  (ids::fzTone,   "Fuzz Tone",       unit01, 0.5f, Unit::Percent));
         layout.add (makeFloat  (ids::fzDist,   "Fuzz Distortion", unit01, 0.5f, Unit::Percent));
         layout.add (makeFloat  (ids::fzCrunch, "Fuzz Crunch",     unit01, 0.5f, Unit::Percent));
-        layout.add (makeFloat  (ids::fzScoop,  "Fuzz Scoop",      unit01, 0.5f, Unit::Percent));
+        layout.add (makeFloat  (ids::fzScoop,  "Fuzz Scoop",      unit01, 0.0f, Unit::Percent));
         layout.add (makeFloat  (ids::fzGlare,  "Fuzz Glare",      unit01, 0.0f, Unit::Percent));
         layout.add (makeFloat  (ids::fzBlend,  "Fuzz Blend",      unit01, 0.0f, Unit::Percent));
         layout.add (makeChoice (ids::fzVoice,  "Fuzz Voice", { "Upper Mid", "Glare OD", "Lower Mid" }, 0));
         layout.add (makeFloat  (ids::fzLow,    "Fuzz Low",        unit01, 0.5f, Unit::Percent));
         layout.add (makeFloat  (ids::fzHigh,   "Fuzz High",       unit01, 0.5f, Unit::Percent));
         layout.add (makeBool   (ids::fzCustom, "Fuzz Custom Mode", false));
+        layout.add (makeFloat  (ids::fzBass,   "Fuzz Bass",       unit01, 0.5f, Unit::Percent));
+        layout.add (makeFloat  (ids::fzSquash, "Fuzz Squash",     unit01, 0.5f, Unit::Percent));
+
+        // --- preamp -------------------------------------------------------------
+        layout.add (makeBool   (ids::preOn,    "Preamp On", false));
+        layout.add (makeChoice (ids::preMode,  "Preamp Mode", { "1 Clean", "2 Warm", "3 Crunch", "4 Cranked" }, 0));
+        layout.add (makeFloat  (ids::preDrive, "Preamp Drive", unit01, 0.5f, Unit::Percent));
+        layout.add (makeFloat  (ids::preTone,  "Preamp Tone",  unit01, 0.5f, Unit::Percent));
+        layout.add (makeFloat  (ids::preLevel, "Preamp Level", unit01, 0.5f, Unit::Percent));
+        layout.add (makeFloat  (ids::preMix,   "Preamp Mix",   unit01, 1.0f, Unit::Percent));
 
         // --- chaos --------------------------------------------------------------
         layout.add (makeBool  (ids::chOn,        "Chaos On", false));

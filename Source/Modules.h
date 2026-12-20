@@ -4,17 +4,18 @@
 #include <cstdlib>
 #include <string>
 
-// The five pedals in the plugin and the order they are chained in.
+// The six pedals in the plugin and the order they are chained in.
 namespace modules
 {
-    enum Module { Gate = 0, Octaver, Overdrive, Fuzz, Chaos, Count };
+    // The numbers are stored in sessions: never renumber, only append.
+    enum Module { Gate = 0, Octaver, Overdrive, Fuzz, Chaos, Preamp, Count };
 
-    inline constexpr std::array<const char*, Count> names { "GATE", "OCTAVER", "OVERDRIVE", "FUZZ", "CHAOS" };
+    inline constexpr std::array<const char*, Count> names { "GATE", "OCTAVER", "OVERDRIVE", "FUZZ", "CHAOS", "PREAMP" };
 
     // chain[i] = which module runs in position i (0 = first, straight after the input gain)
     using Order = std::array<int, Count>;
 
-    inline constexpr Order defaultOrder { Gate, Octaver, Overdrive, Fuzz, Chaos };
+    inline constexpr Order defaultOrder { Gate, Octaver, Overdrive, Fuzz, Chaos, Preamp };
 
     inline bool isValid (const Order& o)
     {
@@ -27,7 +28,8 @@ namespace modules
         return true;
     }
 
-    // "0,1,2,3,4" <-> Order. parse() returns defaultOrder for anything invalid.
+    // "0,1,2,3,4,5" <-> Order. parse() returns defaultOrder for anything invalid.
+    // Sessions saved before the Preamp existed have five entries: the Preamp is added at the end.
     inline std::string toString (const Order& o)
     {
         std::string s;
@@ -48,6 +50,12 @@ namespace modules
             pos = (size_t) (end - s.c_str());
             if (pos < s.size() && s[pos] == ',') ++pos;
         }
+        if (n == o.size() - 1)                       // a five-pedal order from an older version
+        {
+            o[n] = Preamp;
+            return isValid (o) ? o : defaultOrder;
+        }
+
         return (n == o.size() && isValid (o)) ? o : defaultOrder;
     }
 }

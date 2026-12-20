@@ -64,7 +64,7 @@ public:
 
     void reset()
     {
-        trackA.reset(); trackB.reset(); toneA.reset(); toneB.reset();
+        trackA.reset(); trackB.reset(); toneA.reset(); toneB.reset(); wetHP.reset();
         env = 0.0f;
         schmittHigh = false;
         flip1 = 1.0f; flip2 = 1.0f; sm1 = 1.0f; sm2 = 1.0f;
@@ -84,6 +84,7 @@ public:
         trackB.setLowpass (fs, p.trackHz);
         toneA.setLowpass (fs, p.toneHz);
         toneB.setLowpass (fs, p.toneHz);
+        wetHP.setHighpass (fs, kWetHpHz);
 
         dryTarget   = p.dry;
         down1Target = p.down1;
@@ -164,7 +165,7 @@ public:
         // square into something closer to a sine + 3rd harmonic, the saturator adds odd harmonics,
         // the second half takes the fizz off them again. Gain is normalised so the nominal signal
         // level (ref) passes at unity whatever the grit amount.
-        float wet = toneA.process (gen);
+        float wet = toneA.process (wetHP.process (gen));
         if (grit > 1.0e-4f)
         {
             const float drive = 1.0f + 3.0f * grit;
@@ -197,7 +198,10 @@ private:
     OctaverParams params;
     bool initialised = false;
 
-    Biquad trackA, trackB, toneA, toneB;
+    // The generated octaves have nothing useful below ~80 Hz (and a sub of a low E is felt, not heard):
+    // measured on a real octaver the octave signal rolls off below roughly 80 Hz.
+    static constexpr double kWetHpHz = 80.0;
+    Biquad trackA, trackB, toneA, toneB, wetHP;
 
     Smoother drySm, down1Sm, down2Sm, upSm, gritSm, fizzSm;
     float dryTarget = 1.0f, down1Target = 0.7f, down2Target = 0.0f, upTarget = 0.0f, gritTarget = 0.25f, fizzTarget = 0.15f;

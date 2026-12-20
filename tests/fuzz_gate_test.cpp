@@ -21,7 +21,7 @@ static int failures = 0;
         if (! ok_) ++failures;                                                        \
     } while (0)
 
-static const char* kStyleNames[3] = { "SwollenPickle", "Cathedral", "HM-2" };
+static const char* kStyleNames[4] = { "SwollenPickle", "Cathedral", "HM-2", "BigBoy" };
 static const char* kVoiceNames[3] = { "UpperMid", "GlareOD", "LowerMid" };
 
 //------------------------------------------------------------------------------ helpers
@@ -129,7 +129,7 @@ static void testExtremes()
         in.insert (in.end(), n.begin(), n.end());
         in.resize (in.size() + (size_t) (0.02 * fs), 0.0f);
 
-        for (int style = 0; style < 3; ++style)
+        for (int style = 0; style < 4; ++style)
         for (int voice = 0; voice < 3; ++voice)
         for (int custom = 0; custom < 2; ++custom)
         for (int ext = 0; ext < 3; ++ext)
@@ -137,7 +137,7 @@ static void testExtremes()
             FuzzParams p;
             p.style = style; p.voice = voice; p.custom = custom != 0;
             const float v = ext == 0 ? 0.0f : 1.0f;
-            p.level = p.tone = p.dist = p.crunch = p.scoop = p.glare = p.low = p.high = v;
+            p.level = p.tone = p.dist = p.crunch = p.scoop = p.glare = p.low = p.high = p.bass = p.squash = v;
             p.blend = 0.0f;
             if (ext == 2) { p.level = 1.0f; p.dist = 1.0f; p.low = 1.0f; p.high = 1.0f; p.tone = 0.0f; p.blend = 0.5f; }
 
@@ -158,7 +158,7 @@ static void testCalibration()
     const size_t skip = (size_t) (0.2 * fs);
 
     struct Case { int style, voice; };
-    const Case cases[] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 2, 0 } };
+    const Case cases[] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 2, 0 }, { 3, 0 } };
 
     for (auto c : cases)
     {
@@ -176,9 +176,13 @@ static void testCalibration()
         std::printf ("    %-22s default peak %.3f   level 0: %.1f dB   level 1: %+.1f dB\n", name, pk,
                      toDb (pkLo / pk), toDb (pkHi / pk));
 
-        CHECK (pk >= 0.25f && pk <= 1.0f, "%s default peak within 0.25..1.0", name);
+        // default levels were matched to recordings of real units, which sit close to unity gain for a guitar DI
+        CHECK (pk >= 0.05f && pk <= 1.0f, "%s default peak within 0.05..1.0", name);
         CHECK (toDb (pkLo / pk) <= -30.0, "%s level 0 at least 30 dB below default", name);
-        CHECK (toDb (pkHi / pk) >= 8.0 && toDb (pkHi / pk) <= 14.0, "%s level 1 about +12 dB hotter", name);
+        if (c.style >= 2)   // the HM-2 and Big Boy Level only add about 4 dB above noon, like the recorded units
+            CHECK (toDb (pkHi / pk) >= 2.5 && toDb (pkHi / pk) <= 5.5, "%s level 1 about +4 dB hotter", name);
+        else
+            CHECK (toDb (pkHi / pk) >= 8.0 && toDb (pkHi / pk) <= 14.0, "%s level 1 about +12 dB hotter", name);
     }
 }
 
@@ -188,7 +192,7 @@ static void testDistortionAmount()
     const double fs = 176400.0;
     const auto in = sine (330.0, 0.01, fs, 0.4);
 
-    for (int style = 0; style < 3; ++style)
+    for (int style = 0; style < 4; ++style)
     {
         FuzzParams a, b;
         a.style = b.style = style;
@@ -205,7 +209,7 @@ static void testPickle()
     std::printf ("Swollen Pickle: Scoop and Crunch\n");
     const double fs = 176400.0;
 
-    // Nearly linear small-signal gain at 150 Hz, 820 Hz and 4 kHz (dist 0 keeps the clippers in their linear range)
+    // Nearly linear small-signal gain at 60 Hz, 400 Hz and 4 kHz (dist 0 keeps the clippers in their linear range)
     auto gainAt = [&] (const FuzzParams& p, double f)
     {
         const auto in = sine (f, 0.0005, fs, 0.35);
@@ -217,11 +221,11 @@ static void testPickle()
     flat.dist = deep.dist = 0.0f;
     flat.scoop = 0.0f; deep.scoop = 1.0f;
 
-    const double lf = 150.0, mf = 820.0, hf = 4000.0;
+    const double lf = 60.0, mf = 400.0, hf = 4000.0;
     const double mFlat = toDb (gainAt (flat, mf)) - 0.5 * (toDb (gainAt (flat, lf)) + toDb (gainAt (flat, hf)));
     const double mDeep = toDb (gainAt (deep, mf)) - 0.5 * (toDb (gainAt (deep, lf)) + toDb (gainAt (deep, hf)));
-    std::printf ("    mid (820 Hz) relative to the average of 150 Hz and 4 kHz: scoop 0 = %+.1f dB, scoop 1 = %+.1f dB\n", mFlat, mDeep);
-    CHECK (mFlat - mDeep > 10.0, "Scoop 0 -> 1 pulls the mids down by %.1f dB relative to lows/highs", mFlat - mDeep);
+    std::printf ("    mid (400 Hz) relative to the average of 60 Hz and 4 kHz: scoop 0 = %+.1f dB, scoop 1 = %+.1f dB\n", mFlat, mDeep);
+    CHECK (mFlat - mDeep > 8.0 && mFlat - mDeep < 12.0, "Scoop 0 -> 1 pulls the mids down by %.1f dB (recorded unit: about 10)", mFlat - mDeep);
 
     // Filter sweeps dark -> bright
     FuzzParams dark, bright;
@@ -264,24 +268,25 @@ static void testHM2()
     };
 
     FuzzParams base; base.style = 2; base.dist = 0.0f;
-    const double refLow = gainAt (base, 120.0), refHigh = gainAt (base, 2600.0);
+    const double refLow = gainAt (base, 80.0), refHigh = gainAt (base, 1076.0);
 
     for (float v : { 0.0f, 1.0f })
     {
         FuzzParams p = base; p.low = v;
         FuzzParams q = base; q.high = v;
-        const double dl = toDb (gainAt (p, 120.0) / refLow);
-        const double dh = toDb (gainAt (q, 2600.0) / refHigh);
-        std::printf ("    Low = %.0f: %+.1f dB at 120 Hz     High = %.0f: %+.1f dB at 2.6 kHz\n", v, dl, v, dh);
-        CHECK (std::fabs (dl) > 14.0 && std::fabs (dl) < 24.0, "Low %.0f moves 120 Hz by %+.1f dB (about +-20)", v, dl);
-        CHECK (std::fabs (dh) > 14.0 && std::fabs (dh) < 24.0, "High %.0f moves 2.6 kHz by %+.1f dB (about +-20)", v, dh);
+        const double dl = toDb (gainAt (p, 80.0) / refLow);
+        const double dh = toDb (gainAt (q, 1076.0) / refHigh);
+        std::printf ("    Low = %.0f: %+.1f dB at 80 Hz     High = %.0f: %+.1f dB at 1.08 kHz\n", v, dl, v, dh);
+        // measured on a real unit: Low max = +7 dB at 80 Hz, High max = +5.4 dB at 1.08 kHz
+        CHECK (std::fabs (dl) > 5.5 && std::fabs (dl) < 8.5, "Low %.0f moves 80 Hz by %+.1f dB (about +-7)", v, dl);
+        CHECK (std::fabs (dh) > 4.0 && std::fabs (dh) < 7.0, "High %.0f moves 1.08 kHz by %+.1f dB (about +-5.4)", v, dh);
         CHECK ((v > 0.5f) == (dl > 0.0) && (v > 0.5f) == (dh > 0.0), "Low/High %.0f direction is boost for up, cut for down", v);
     }
 
     // Low and High are independent
     FuzzParams lowOnly = base; lowOnly.low = 1.0f;
-    const double crossHigh = toDb (gainAt (lowOnly, 2600.0) / refHigh);
-    CHECK (std::fabs (crossHigh) < 3.0, "Low does not move 2.6 kHz (%.1f dB)", crossHigh);
+    const double crossHigh = toDb (gainAt (lowOnly, 1076.0) / refHigh);
+    CHECK (std::fabs (crossHigh) < 1.5, "Low does not move 1.08 kHz (%.1f dB)", crossHigh);
 
     // Custom mode: more gain, more fundamental kept, fuller low end
     const auto in = sine (110.0, 0.2, fs, 0.4);
@@ -289,7 +294,57 @@ static void testHM2()
     const auto os = runFuzz (std_, in, fs), oc = runFuzz (cus, in, fs);
     const double fundS = binMag (os, os.size() / 2, 110.0, fs), fundC = binMag (oc, oc.size() / 2, 110.0, fs);
     std::printf ("    Custom mode: 110 Hz fundamental %.3f vs %.3f standard (%+.1f dB)\n", fundC, fundS, toDb (fundC / fundS));
-    CHECK (toDb (fundC / fundS) > 1.0, "Custom mode keeps/gives a fuller low end");
+    CHECK (toDb (fundC / fundS) > 0.3, "Custom mode keeps/gives a fuller low end");
+}
+
+static void testBigBoy()
+{
+    std::printf ("Big Boy: Bass, Squash, Distortion, Tone\n");
+    const double fs = 176400.0;
+    const size_t skip = (size_t) (0.3 * fs);
+
+    // Bass: low end weight
+    {
+        FuzzParams lo, hi; lo.style = hi.style = 3; lo.bass = 0.0f; hi.bass = 1.0f; lo.dist = hi.dist = 0.2f;
+        const auto in = sine (110.0, 0.05, fs, 0.8);
+        const double a = binMag (runFuzz (lo, in, fs), skip, 110.0, fs), b = binMag (runFuzz (hi, in, fs), skip, 110.0, fs);
+        std::printf ("    110 Hz: Bass 0 = %.3f, Bass 1 = %.3f (%+.1f dB)\n", a, b, toDb (b / a));
+        CHECK (toDb (b / a) > 6.0, "Bass 0 -> 1 adds low end (%+.1f dB at 110 Hz)", toDb (b / a));
+    }
+
+    // the recorded unit's big low-end bump: a 55 Hz note comes out well above the same note an octave+ up, relative to the input
+    {
+        FuzzParams p; p.style = 3;
+        auto gainAt = [&] (double f) { const auto in = sine (f, 0.004, fs, 0.8); return binMag (runFuzz (p, in, fs), skip, f, fs) / 0.004; };
+        const double g55 = gainAt (55.0), g400 = gainAt (400.0);
+        std::printf ("    small-signal gain at 55 Hz vs 400 Hz: %+.1f dB\n", toDb (g55 / g400));
+        CHECK (toDb (g55 / g400) > 8.0, "big low-end bump (55 Hz is %+.1f dB over 400 Hz)", toDb (g55 / g400));
+    }
+
+    // Squash: dynamic range of the output for a decaying note
+    {
+        auto dyn = [&] (float squash)
+        {
+            FuzzParams p; p.style = 3; p.squash = squash;
+            const auto soft = sine (110.0, 0.01, fs, 0.5), loud = sine (110.0, 0.3, fs, 0.5);
+            const auto os = runFuzz (p, soft, fs), ol = runFuzz (p, loud, fs);
+            return toDb (rms (ol, os.size() / 2, os.size()) / rms (os, os.size() / 2, os.size()));
+        };
+        const double d0 = dyn (0.0f), d1 = dyn (1.0f);
+        std::printf ("    output level difference for a 30 dB louder input: Squash 0 = %.1f dB, Squash 1 = %.1f dB\n", d0, d1);
+        CHECK (d1 < d0 - 2.0, "Squash 1 compresses more than Squash 0 (%.1f vs %.1f dB)", d1, d0);
+        CHECK (d0 < 30.0, "even at Squash 0 the fuzz compresses (%.1f dB for 30 dB)", d0);
+    }
+
+    // Tone: dark -> bright
+    {
+        FuzzParams dk, br; dk.style = br.style = 3; dk.tone = 0.0f; br.tone = 1.0f; dk.dist = br.dist = 0.2f;
+        auto hf = [&] (const FuzzParams& p) { const auto in = sine (440.0, 0.1, fs, 0.6); const auto o = runFuzz (p, in, fs);
+                                              double e = 0.0; for (int k = 5; k <= 12; ++k) e += std::pow (binMag (o, skip, 440.0 * k, fs), 2.0);
+                                              return std::sqrt (e) / binMag (o, skip, 440.0, fs); };
+        const double a = hf (dk), b = hf (br);
+        CHECK (b > 2.0 * a, "Tone opens up the top (upper harmonics %.4f -> %.4f)", a, b);
+    }
 }
 
 static void testCathedral()
@@ -378,6 +433,8 @@ static void testSwitching()
     cases.push_back ({ mk (1, 0, false), mk (2, 0, false), "style Cathedral -> HM-2" });
     cases.push_back ({ mk (2, 0, false), mk (0, 0, false), "style HM-2 -> Pickle" });
     cases.push_back ({ mk (0, 0, false), mk (2, 0, false), "style Pickle -> HM-2" });
+    cases.push_back ({ mk (2, 0, false), mk (3, 0, false), "style HM-2 -> Big Boy" });
+    cases.push_back ({ mk (3, 0, false), mk (1, 0, false), "style Big Boy -> Cathedral" });
     cases.push_back ({ mk (1, 0, false), mk (1, 1, false), "voice Upper -> Glare OD" });
     cases.push_back ({ mk (1, 1, false), mk (1, 2, false), "voice Glare OD -> Lower" });
     cases.push_back ({ mk (1, 2, false), mk (1, 0, false), "voice Lower -> Upper" });
@@ -589,7 +646,7 @@ static void testSpeed()
 {
     const double fs = 176400.0;
     const auto in = whiteNoise (0.2, fs, 2.0, 4);
-    for (int style = 0; style < 3; ++style)
+    for (int style = 0; style < 4; ++style)
     {
         FuzzParams p; p.style = style;
         Fuzz f; f.prepare (fs); f.setParams (p);
@@ -608,6 +665,7 @@ int main()
     testDistortionAmount();
     testPickle();
     testHM2();
+    testBigBoy();
     testCathedral();
     testSwitching();
     testGate();

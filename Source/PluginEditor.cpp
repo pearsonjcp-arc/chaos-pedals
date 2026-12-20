@@ -33,7 +33,8 @@ ChaosPedalsEditor::ChaosPedalsEditor (ChaosPedalsProcessor& p)
     fuzzPage = fuzz.get();
     pages[(size_t) modules::Fuzz] = std::move (fuzz);
 
-    pages[(size_t) modules::Chaos] = std::make_unique<ChaosPage> (p.apvts);
+    pages[(size_t) modules::Chaos]  = std::make_unique<ChaosPage> (p.apvts);
+    pages[(size_t) modules::Preamp] = std::make_unique<PreampPage> (p.apvts);
 
     for (auto& page : pages)
     {
@@ -138,7 +139,7 @@ void ChaosPedalsEditor::paint (juce::Graphics& g)
     g.setFont (theme::font (38.0f, true, 0.16f));
     g.drawText ("CHAOS PEDALS", kMargin, 16, 560, 46, Justification::centredLeft);
 
-    // five colour bars, one per pedal
+    // six colour bars, one per pedal
     for (int m = 0; m < modules::Count; ++m)
     {
         g.setColour (theme::accentFor (m));
@@ -147,7 +148,7 @@ void ChaosPedalsEditor::paint (juce::Graphics& g)
 
     g.setColour (theme::textDim);
     g.setFont (theme::font (13.0f));
-    g.drawText ("Five pedals, one chain. Drag the tiles to change their order.", kMargin + 2, 76, 600, 20, Justification::centredLeft);
+    g.drawText ("Six pedals, one chain. Drag the tiles to change their order.", kMargin + 2, 76, 600, 20, Justification::centredLeft);
 }
 
 void ChaosPedalsEditor::resized()

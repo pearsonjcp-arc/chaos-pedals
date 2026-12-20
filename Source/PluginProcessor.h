@@ -8,8 +8,8 @@
 #include "dsp/Dsp.h"
 
 //==============================================================================
-// Signal chain:  Input gain -> [five pedals in the user's chosen order] -> Output gain
-// The pedals are Gate, Octaver, Overdrive, Fuzz and Chaos (see Modules.h).
+// Signal chain:  Input gain -> [six pedals in the user's chosen order] -> Output gain
+// The pedals are Gate, Octaver, Overdrive, Fuzz, Chaos and Preamp (see Modules.h).
 class ChaosPedalsProcessor : public juce::AudioProcessor
 {
 public:
@@ -43,7 +43,7 @@ public:
     //==========================================================================
     // --- API for the editor ---------------------------------------------------
     // The pedal order is stored in apvts.state as the string property "chainOrder"
-    // (e.g. "0,1,2,3,4"). The editor can listen to apvts.state (juce::ValueTree::Listener) to
+    // (e.g. "0,1,2,3,4,5"). The editor can listen to apvts.state (juce::ValueTree::Listener) to
     // be told when it changes, including when a session is loaded.
     static inline const juce::Identifier chainOrderProperty { "chainOrder" };
 
@@ -69,7 +69,8 @@ private:
         std::atomic<float> *gateOn, *gateThresh, *gateRelease, *gateRange;
         std::atomic<float> *octOn, *octDry, *octDown1, *octDown2, *octUp, *octTone, *octTrack, *octGrit, *octFizz;
         std::atomic<float> *tsOn, *tsDrive, *tsTone, *tsLevel, *tsMix, *tsLowCut, *tsHump, *tsHumpLevel, *tsMidGain, *tsMidFreq, *tsHighCut;
-        std::atomic<float> *fzOn, *fzStyle, *fzLevel, *fzTone, *fzDist, *fzCrunch, *fzScoop, *fzGlare, *fzBlend, *fzVoice, *fzLow, *fzHigh, *fzCustom;
+        std::atomic<float> *fzOn, *fzStyle, *fzLevel, *fzTone, *fzDist, *fzCrunch, *fzScoop, *fzGlare, *fzBlend, *fzVoice, *fzLow, *fzHigh, *fzCustom, *fzBass, *fzSquash;
+        std::atomic<float> *preOn, *preMode, *preDrive, *preTone, *preLevel, *preMix;
         std::atomic<float> *chOn, *chIntensity, *chChaos, *chCrush, *chGlitch, *chNoise, *chStability, *chMix, *chPanic, *chSpeed, *chRise, *chShift1, *chShift2;
     } raw {};
 
@@ -79,6 +80,7 @@ private:
     void processOverdrive (juce::AudioBuffer<float>&, int numCh, int n);
     void processFuzz    (juce::AudioBuffer<float>&, int numCh, int n);
     void processChaos   (juce::AudioBuffer<float>&, int numCh, int n);
+    void processPreamp  (juce::AudioBuffer<float>&, int numCh, int n);
 
     // DSP
     chaospedals::NoiseGate    gate;
@@ -86,8 +88,9 @@ private:
     chaospedals::Tubescreamer overdrive[kMaxChannels];
     chaospedals::Fuzz         fuzz[kMaxChannels];
     chaospedals::Chaos        chaos[kMaxChannels];
+    chaospedals::Preamp       preamp[kMaxChannels];
 
-    juce::dsp::Oversampling<float> overdriveOversampling, fuzzOversampling;
+    juce::dsp::Oversampling<float> overdriveOversampling, fuzzOversampling, preampOversampling;
 
     // state shared with the editor
     std::array<std::atomic<int>, modules::Count> chainOrder;

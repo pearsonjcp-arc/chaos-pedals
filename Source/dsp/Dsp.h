@@ -6,4 +6,5 @@
 #include "Octaver.h"
 #include "Tubescreamer.h"
 #include "Fuzz.h"
+#include "Preamp.h"
 #include "Chaos.h"
